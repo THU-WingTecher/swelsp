@@ -30,6 +30,7 @@ Your language server **already knows** where every symbol is defined and who ref
 | Agent platform | Python | Go | JS / TS | Java | C | C++ | Ruby | Rust | PHP |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Claude Code** | ✅ | ✅ | ✅ | ❌ | 🔄 | 🔄 | 🔄 | 🔄 | 🔄 |
+| **Codex CLI** | ✅ | 🔄 | 🔄 | ❌ | 🔄 | 🔄 | 🔄 | 🔄 | 🔄 |
 | **OpenHands** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **mini-swe-agent** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -37,6 +38,7 @@ Your language server **already knows** where every symbol is defined and who ref
 
 - **OpenHands & mini-swe-agent** — validated across all nine languages in our SWE-bench Multilingual and SWE-QA experiments.
 - **Claude Code** — the primary target. Python, Go, and JS/TS are tested on real projects (Requests, Flask, gin, Prometheus, Express, NestJS). C, C++, Ruby, Rust, and PHP have language-server support and are being tested in Claude Code. Java is not supported due to JDTLS issues.
+- **Codex CLI** — supported on version 0.142.5 through project MCP tools and context-only hooks; Python is tested on Linux, and the other languages use the same language servers but are not yet validated in Codex. See the [Codex installation guide](docs/CODEX.md).
 
 ---
 
@@ -322,6 +324,7 @@ Remove the `swelsp` entry from `.mcp.json`, the hook commands ending in `swelsp_
 
 | 📖 Guide | What's inside |
 | --- | --- |
+| [Codex Guide](docs/CODEX.md) | Install and verify SWELSP in Codex CLI 0.142.5 |
 | [Research Guide](docs/RESEARCH-README.md) | Integrate with Mini-SWE-Agent / OpenHands, verify language servers, configure languages and scope |
 
 **License:** [MIT](LICENSE). Dependencies retain their respective licenses.
