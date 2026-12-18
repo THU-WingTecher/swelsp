@@ -46,7 +46,8 @@ def test_preserves_config_claude_and_reinstall(tmp_path, monkeypatch):
     '# swelsp:begin\n', '[features]\nhooks=false\n', 'invalid syntax!',
 ])
 def test_conflicts_do_not_write(tmp_path, config):
-    d = tmp_path / '.codex'; d.mkdir()
+    d = tmp_path / '.codex'
+    d.mkdir()
     (d / 'config.toml').write_text(config)
     with pytest.raises(ValueError):
         install(tmp_path)
@@ -55,7 +56,8 @@ def test_conflicts_do_not_write(tmp_path, config):
 
 
 def test_bad_hook_json_does_not_write_config(tmp_path):
-    d = tmp_path / '.codex'; d.mkdir()
+    d = tmp_path / '.codex'
+    d.mkdir()
     (d / 'hooks.json').write_text('invalid')
     with pytest.raises(ValueError):
         install(tmp_path)
@@ -63,7 +65,8 @@ def test_bad_hook_json_does_not_write_config(tmp_path):
 
 
 def test_write_failure_rolls_back(tmp_path, monkeypatch):
-    d = tmp_path / '.codex'; d.mkdir()
+    d = tmp_path / '.codex'
+    d.mkdir()
     original = '# retain\n'
     (d / 'config.toml').write_text(original)
     replace = os.replace
@@ -122,10 +125,6 @@ def test_disabled_hook_and_malformed_stdin(tmp_path, monkeypatch):
 
 
 def test_one_step_rejects_wrong_codex_before_creating_environment(tmp_path):
-    import os
-    import subprocess
-    import sys
-
     binary = tmp_path / 'codex'
     binary.write_text('#!/bin/sh\necho codex-cli 0.177.3\n')
     binary.chmod(0o700)
