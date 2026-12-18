@@ -1,0 +1,61 @@
+"""Codex 0.142.5 lifecycle hooks; annotation-only navigation guidance."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+from . import policy
+
+TOOLS = ('get_code_overview', 'read_def', 'find_refs')
+GUIDANCE = """SWELSP code navigation is available through the swelsp MCP server.
+Use get_code_overview(relative_path=...) for a file or bounded directory outline,
+read_def(name_path_pattern=..., relative_path=...) for definitions, and
+find_refs(name_path=...) for callers/references. Use the registered swelsp tools;
+if deferred, discover them with tool search first. Keep queries focused.
+The language server starts on first use. Report tool errors, not 'no matches'.
+Hooks add context only and never block tools. At most one search/read reminder
+is emitted per session, and none after an attempted SWELSP navigation call.
+Set SWELSP_CODEX_HOOK=off to omit these annotations.
+"""
+
+
+def handle(data: dict) -> dict:
+    if os.environ.get('SWELSP_CODEX_HOOK') == 'off':
+        return {}
+    hook = data.get('hook_event_name')
+    tool = data.get('tool_name', '')
+    event = dict(tool=tool, args=data.get('tool_input') or {},
+                 cwd=data.get('cwd') or os.getcwd(),
+                 session_id='codex:' + str(data.get('session_id') or 'default'))
+    if hook == 'SessionStart':
+        if data.get('source', 'startup') == 'startup':
+            policy.evaluate({**event, 'phase': 'session_start'})
+        context = GUIDANCE
+    elif hook == 'PreToolUse':
+        if tool in {'mcp__swelsp__' + name for name in TOOLS}:
+            # Record the attempt before execution, including calls that later fail.
+            policy.evaluate({**event, 'phase': 'after'})
+            return {}
+        os.environ['SWELSP_POLICY_TOOL_PREFIX'] = 'mcp__swelsp__'
+        context = policy.evaluate({**event, 'phase': 'before'}).reason
+        # The shared Claude prefix renders a preload claim that Codex does not support.
+        context = context.replace('The installer preloads SWELSP schemas; call the tools directly. ',
+                                  'If deferred, discover SWELSP tools with tool search first. ')
+    else:
+        return {}
+    return {'hookSpecificOutput': {'hookEventName': hook, 'additionalContext': context}} if context else {}
+
+
+def main() -> int:
+    try:
+        result = handle(json.load(sys.stdin))
+    except Exception as exc:
+        print(f'SWELSP Codex hook unavailable: {exc}', file=sys.stderr)
+        result = {}
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

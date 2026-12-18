@@ -28,8 +28,8 @@ def main(argv: list[str] | None = None) -> int:
 
     mcp = sub.add_parser("mcp", help="Run MCP stdio server")
     mcp.add_argument("--project", help="Own a Serena bridge for this project")
-    install = sub.add_parser("install", help="Configure Claude Code for this project")
-    install.add_argument("target", choices=("claude-code",))
+    install = sub.add_parser("install", help="Configure an agent for this project")
+    install.add_argument("target", choices=("claude-code", "codex"))
     install.add_argument("--project", default=".")
     scope = sub.add_parser("scope", help="Choose LSP analysis scope without editing project configs")
     scope.add_argument("--project", default=".")
@@ -81,7 +81,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     if args.cmd == "install":
-        from .adapters.claude_code import install
+        if args.target == "codex":
+            from .adapters.codex import install
+        else:
+            from .adapters.claude_code import install
 
         install(Path(args.project))
         return 0

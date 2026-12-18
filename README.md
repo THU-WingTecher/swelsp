@@ -54,6 +54,8 @@ Your language server **already knows** where every symbol is defined and who ref
 
 ## 🚀 Quick Start
 
+**Using Codex CLI 0.142.5?** See the [Codex installation guide](docs/CODEX.md) for project MCP tools and context-only hooks.
+
 > **You'll need:** Linux · Python 3.12+ · Git · internet access · [Claude Code](https://code.claude.com) installed and logged in
 >
 > **Go projects** also need `gopls` on your `PATH`: `go install golang.org/x/tools/gopls@latest`, then add `$(go env GOPATH)/bin` to `PATH`. The installer warns if it can't find it.
