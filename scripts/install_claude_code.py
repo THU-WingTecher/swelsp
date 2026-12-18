@@ -8,6 +8,25 @@ import subprocess
 import sys
 import venv
 
+# Serena fork commit used by the installer; keep in sync with the vendor/serena-fork submodule.
+SERENA_COMMIT = 'daa98c404a96a9b2afc0a307defb3e872cc797b4'
+SERENA_REQUIREMENT = f'serena-agent @ git+https://github.com/Gwihwan-Go/serena.git@{SERENA_COMMIT}'
+
+
+def installed_serena_commit(python, env):
+    """Commit of the serena-agent in the venv: None if absent, 'unknown' if not installed from git."""
+    probe = ("import json, importlib.metadata as m\n"
+             "try:\n"
+             "    dist = m.distribution('serena-agent')\n"
+             "except m.PackageNotFoundError:\n"
+             "    raise SystemExit\n"
+             "try:\n"
+             "    print(json.loads(dist.read_text('direct_url.json'))['vcs_info']['commit_id'])\n"
+             "except Exception:\n"
+             "    print('unknown')")
+    out = subprocess.run([str(python), '-c', probe], env=env, capture_output=True, text=True).stdout.strip()
+    return out or None
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -34,8 +53,13 @@ def main():
     env.pop('PYTHONPATH', None)
     env.pop('PYTHONHOME', None)
     env['PYTHONNOUSERSITE'] = '1'
-    serena = 'serena-agent @ git+https://github.com/Gwihwan-Go/serena.git@daa98c404a96a9b2afc0a307defb3e872cc797b4'
-    subprocess.run([str(python), '-m', 'pip', 'install', str(source), serena], env=env, check=True)
+    # Serena's version number does not change between fork commits, so pip would keep an older
+    # build. Remove it first when the installed commit differs from the pin.
+    current = installed_serena_commit(python, env)
+    if current and current != SERENA_COMMIT:
+        print(f'Upgrading Serena fork {current[:7]} -> {SERENA_COMMIT[:7]}', flush=True)
+        subprocess.run([str(python), '-m', 'pip', 'uninstall', '-y', 'serena-agent'], env=env, check=True)
+    subprocess.run([str(python), '-m', 'pip', 'install', str(source), SERENA_REQUIREMENT], env=env, check=True)
     scope_args = ['--mode', args.mode] if args.mode else []
     for item in args.include:
         scope_args += ['--include', item]

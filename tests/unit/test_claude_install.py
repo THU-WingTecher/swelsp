@@ -247,3 +247,21 @@ def test_go_project_without_go_toolchain_warns(tmp_path, monkeypatch):
     (tmp_path/'svc/go.mod').write_text('module example.com/svc\n')
     [warning] = claude_code.setup_warnings(tmp_path, {})
     assert 'Install Go' in warning
+
+
+def test_installer_serena_pin_matches_submodule():
+    import importlib.util
+    import shutil
+    import subprocess
+    root = Path(__file__).resolve().parents[2]
+    if not shutil.which('git') or not (root/'.git').exists():
+        pytest.skip('needs a git checkout')
+    gitlink = subprocess.run(['git', 'ls-tree', 'HEAD', 'vendor/serena-fork'], cwd=root,
+                             capture_output=True, text=True).stdout.split()
+    if not gitlink:
+        pytest.skip('vendor/serena-fork submodule not recorded')
+    spec = importlib.util.spec_from_file_location('install_claude_code', root/'scripts/install_claude_code.py')
+    installer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(installer)
+    assert installer.SERENA_COMMIT == gitlink[2]
+    assert installer.SERENA_REQUIREMENT.endswith('@' + gitlink[2])
