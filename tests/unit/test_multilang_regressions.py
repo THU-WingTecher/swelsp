@@ -75,9 +75,10 @@ def test_claude_context_only_specific_hint_then_silent(tmp_path, monkeypatch):
     monkeypatch.setenv('SWELSP_STATE_DIR',str(tmp_path/'state'))
     event={'hook_event_name':'PreToolUse','tool_name':'Grep','tool_input':{'pattern':r'\bmerge_setting\s*\('},'cwd':str(tmp_path),'session_id':'specific'}
     result=handle(event)
-    assert set(result)=={'hookSpecificOutput'}
+    assert set(result)=={'hookSpecificOutput','systemMessage'}
     assert set(result['hookSpecificOutput'])=={'hookEventName','additionalContext'}
     assert 'find_refs(name_path="merge_setting")' in result['hookSpecificOutput']['additionalContext']
+    assert result['systemMessage']=='swelsp suggested find_refs("merge_setting") to the agent'
     assert handle(event)=={}
     assert handle({**event,'cwd':str(tmp_path/'subdir')})=={}
     assert 'who calls X?' in GUIDANCE and 'no ToolSearch step is needed' in GUIDANCE

@@ -174,7 +174,7 @@ def install(project: Path) -> None:
     hooks = settings.setdefault('hooks', {})
     matcher = '|'.join('mcp__swelsp__' + name for name in CLAUDE_CODE_PUBLIC_TOOL_NAMES)
     for event, match in (('SessionStart', None), ('PreToolUse', 'Read|Grep|Glob|Bash'),
-                         ('PostToolUse', matcher), ('PostToolUseFailure', matcher)):
+                         ('PostToolUse', f'Grep|Bash|{matcher}'), ('PostToolUseFailure', matcher)):
         entries = hooks.setdefault(event, [])
         # Replace only our commands; retain other hooks even in the same entry.
         retained = []

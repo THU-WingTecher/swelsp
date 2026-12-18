@@ -20,7 +20,7 @@ This installs a separate CLI and selects it only in the current shell; your glob
 
 The installer checks the exact CLI version, creates `~/.local/share/swelsp/codex-venv`, installs SWELSP and its pinned Serena dependency, and asks which files to index. For noninteractive setup, append `--mode project`, `--mode full`, or `--mode custom --include src --include tests`. Use `--venv /absolute/path` for a separate environment.
 
-Start a **new Codex session in your target project**. Trust the project when prompted, then review and approve the two SWELSP hook commands. Project trust and hook trust are separate: approving the project alone does not enable untrusted hook commands. Use `/hooks` to review hook status and `/mcp` to inspect `swelsp`. Restart after installation or changing scope.
+Start a **new Codex session in your target project**. Trust the project when prompted, then review and approve the three SWELSP hook commands. Project trust and hook trust are separate: approving the project alone does not enable untrusted hook commands. Use `/hooks` to review hook status and `/mcp` to inspect `swelsp`. Restart after installation or changing scope.
 
 The installer never grants hook trust, changes your model, or weakens sandbox/approval settings. If your organization disables MCP or hooks, its policy still applies. Keep the configured environment available; changing its path requires reinstalling and reviewing the changed hook commands.
 
@@ -42,14 +42,14 @@ Expected tools:
 
 Codex can defer MCP schemas. It should discover SWELSP with **tool search**, then call the registered tools; this integration does not promise upfront schema loading. MCP startup exposes the tools; the language server starts on first use. A successful MCP connection alone does not prove language-server queries work.
 
-`SessionStart` adds brief tool guidance. `PreToolUse` adds at most one reminder before a source-search/read shell command, and goes quiet after an attempted SWELSP navigation call, even if that call fails. Hooks return context only: no allow/deny decisions, approval gates, or tool blocking. Hook failures return empty context. Resume retains the session's reminder state.
+`SessionStart` adds brief tool guidance. `PreToolUse` adds at most one reminder before a source-search/read shell command, and goes quiet after an attempted SWELSP navigation call, even if that call fails. `PostToolUse` lists the function or class enclosing each `rg`/`grep` hit (parsed locally; no language server). Each hook also shows you one line, such as `swelsp automatically added 4 symbol definitions`; Codex renders it as `warning:`. Hooks return context only: no allow/deny decisions, approval gates, or tool blocking. Hook failures return empty context. Resume retains the session's reminder state.
 
 ## Files and maintenance
 
 | Project file | Managed content |
 | --- | --- |
 | `.codex/config.toml` | `# swelsp:begin` / `# swelsp:end` block registering the MCP server |
-| `.codex/hooks.json` | SWELSP `SessionStart` and `PreToolUse` commands |
+| `.codex/hooks.json` | SWELSP `SessionStart`, `PreToolUse` and `PostToolUse` (Bash) commands |
 | `.swelsp/analysis-scope.json` | Language-server analysis scope |
 
 Other MCP servers, hooks, and TOML text are preserved. Existing config files receive a `.swelsp-backup` sibling on first install; repeated installation replaces SWELSP's own entries. An existing **unmanaged** `mcp_servers.swelsp` entry must be reconciled explicitly. `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.claude/`, and user-global Codex configuration are not edited. The analysis scope is shared if both agents use this project.

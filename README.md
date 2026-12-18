@@ -48,7 +48,7 @@ Your language server **already knows** where every symbol is defined and who ref
 | --- | --- |
 | 🔍 **Three semantic tools** | `get_code_overview`, `read_def`, `find_refs` — symbols, definitions, and callers straight from the language server |
 | ⚡ **One-command setup** | A single script creates an isolated venv and merges config into your project — existing settings are preserved and backed up |
-| 🤝 **Nudges, never blocks** | Hooks add a short hint during exploration and go quiet once SWELSP is used. `grep`, `Read`, and Bash still work immediately |
+| 🤝 **Nudges, never blocks** | Hooks add a short hint during exploration and go quiet once SWELSP is used. After a search, they name the function or class around each hit and tell you in one line (*swelsp automatically added 4 symbol definitions*). `grep`, `Read`, and Bash still work immediately |
 | 🎯 **You choose the scope** | Index tests too, even when Pyright's `include = ["src"]` would hide them — without rewriting your project config |
 | 📊 **Measured results** | Paired runs with/without SWELSP on Requests, gin, Prometheus, and Express ([results](#-real-world-results)) |
 
@@ -259,7 +259,7 @@ Three runs per arm traced `memSeries.append*` with `alwaysLoad` enabled:
 <details>
 <summary><b>Will SWELSP stop Claude from using grep or reading files?</b></summary>
 
-No. Every native tool stays available immediately. Hooks only add a short context hint (at most once per session for source reads, Grep, Glob, or code-search Bash) and go silent after any SWELSP call. Want no hints at all? Start Claude with `SWELSP_CLAUDE_HOOK=off`.
+No. Every native tool stays available immediately. Hooks only add a short context hint (at most once per session for source reads, Grep, Glob, or code-search Bash) and go silent after any SWELSP call. After Grep or a Bash `rg`/`grep` with line numbers, they also list the definition enclosing each hit, parsed locally in milliseconds. Each addition is announced in one line, e.g. `swelsp automatically added 4 symbol definitions`. Want no hints at all? Start Claude with `SWELSP_CLAUDE_HOOK=off`.
 </details>
 
 <details>

@@ -61,7 +61,7 @@ def install(project: Path) -> None:
     hooks = settings.setdefault('hooks', {})
     command = shlex.join([sys.executable, '-m', HOOK_MODULE])
     matcher = 'Bash|' + '|'.join('mcp__swelsp__' + name for name in TOOLS)
-    for event, match in (('SessionStart', None), ('PreToolUse', matcher)):
+    for event, match in (('SessionStart', None), ('PreToolUse', matcher), ('PostToolUse', 'Bash')):
         entries = hooks.get(event, [])
         if not isinstance(entries, list):
             raise ValueError(f'{event} hooks must be an array')

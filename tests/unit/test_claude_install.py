@@ -158,7 +158,8 @@ def test_hook_only_adds_context_for_all_native_tools_and_modes(tmp_path, monkeyp
                      'tool_input':{'file_path':'main.py','command':'rg foo main.py','pattern':'foo'}}
             result=handle(payload)
             if result:
-                assert set(result)=={'hookSpecificOutput'}
+                # Context for the model plus a one-line notice; never a decision.
+                assert set(result)=={'hookSpecificOutput','systemMessage'}
                 assert set(result['hookSpecificOutput'])=={'hookEventName','additionalContext'}
     monkeypatch.setattr(sys,'stdin',io.StringIO('{bad json'))
     assert main()==0

@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 
-from . import policy
+from . import notices, policy
+from .hooks import symbols
 
 TOOLS = ('get_code_overview', 'read_def', 'find_refs')
 GUIDANCE = """SWELSP code navigation is available through the swelsp MCP server.
@@ -28,23 +30,36 @@ def handle(data: dict) -> dict:
     event = dict(tool=tool, args=data.get('tool_input') or {},
                  cwd=data.get('cwd') or os.getcwd(),
                  session_id='codex:' + str(data.get('session_id') or 'default'))
+    notice = ''
     if hook == 'SessionStart':
         if data.get('source', 'startup') == 'startup':
             policy.evaluate({**event, 'phase': 'session_start'})
-        context = GUIDANCE
+        context, notice = GUIDANCE, notices.ready(TOOLS)
+    elif hook == 'PostToolUse' and tool == 'Bash':
+        command = str(event['args'].get('command') or '')
+        output = data.get('tool_response')
+        if not symbols.is_search(command) or not isinstance(output, str):
+            return {}
+        root = Path(event['cwd'])
+        context, count = symbols.symbol_context(output, root, symbols.search_target(command, root))
+        notice = notices.added(count) if count else ''
     elif hook == 'PreToolUse':
         if tool in {'mcp__swelsp__' + name for name in TOOLS}:
             # Record the attempt before execution, including calls that later fail.
             policy.evaluate({**event, 'phase': 'after'})
             return {}
         os.environ['SWELSP_POLICY_TOOL_PREFIX'] = 'mcp__swelsp__'
-        context = policy.evaluate({**event, 'phase': 'before'}).reason
+        result = policy.evaluate({**event, 'phase': 'before'})
+        context = result.reason
+        notice = notices.suggested(policy._search_symbol(tool, event['args']))
         # The shared Claude prefix renders a preload claim that Codex does not support.
         context = context.replace('The installer preloads SWELSP schemas; call the tools directly. ',
                                   'If deferred, discover SWELSP tools with tool search first. ')
     else:
         return {}
-    return {'hookSpecificOutput': {'hookEventName': hook, 'additionalContext': context}} if context else {}
+    if not context:
+        return {}
+    return {'systemMessage': notice, 'hookSpecificOutput': {'hookEventName': hook, 'additionalContext': context}}
 
 
 def main() -> int:
