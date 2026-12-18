@@ -8,6 +8,8 @@ import subprocess
 import sys
 import venv
 
+from install_claude_code import SERENA_COMMIT, SERENA_REQUIREMENT, installed_serena_commit
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -38,8 +40,11 @@ def main():
     env.pop('PYTHONPATH', None)
     env.pop('PYTHONHOME', None)
     env['PYTHONNOUSERSITE'] = '1'
-    serena = 'serena-agent @ git+https://github.com/Gwihwan-Go/serena.git@6d0f3c54e42d7bee21f6f5a9e4d2ad2c00b0dd60'
-    subprocess.run([str(python), '-m', 'pip', 'install', str(source), serena], env=env, check=True)
+    current = installed_serena_commit(python, env)
+    if current and current != SERENA_COMMIT:
+        print(f'Upgrading Serena fork {current[:7]} -> {SERENA_COMMIT[:7]}', flush=True)
+        subprocess.run([str(python), '-m', 'pip', 'uninstall', '-y', 'serena-agent'], env=env, check=True)
+    subprocess.run([str(python), '-m', 'pip', 'install', str(source), SERENA_REQUIREMENT], env=env, check=True)
     scope_args = ['--mode', args.mode] if args.mode else []
     for item in args.include:
         scope_args += ['--include', item]

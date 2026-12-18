@@ -137,3 +137,29 @@ def test_one_step_rejects_wrong_codex_before_creating_environment(tmp_path):
     assert result.returncode == 2
     assert 'Expected codex-cli 0.142.5' in result.stderr
     assert not target.exists()
+
+
+@pytest.mark.parametrize('outdated', [False, True])
+def test_installer_reuses_shared_pin_and_upgrades_old_serena(tmp_path, monkeypatch, outdated):
+    import importlib
+
+    scripts = Path(__file__).resolve().parents[2] / 'scripts'
+    monkeypatch.syspath_prepend(str(scripts))
+    installer = importlib.import_module('install_codex')
+    shared = importlib.import_module('install_claude_code')
+    assert installer.SERENA_REQUIREMENT == shared.SERENA_REQUIREMENT
+    assert installer.installed_serena_commit is shared.installed_serena_commit
+    venv = tmp_path / 'venv'
+    venv.mkdir()
+    (venv / 'pyvenv.cfg').touch()
+    monkeypatch.setattr(sys, 'argv', ['install_codex.py', '--project', str(tmp_path), '--venv', str(venv)])
+    monkeypatch.setattr(installer.shutil, 'which', lambda _: '/codex')
+    monkeypatch.setattr(subprocess, 'check_output', lambda *a, **k: 'codex-cli 0.142.5\n')
+    monkeypatch.setattr(installer, 'installed_serena_commit', lambda *a: 'old-commit' if outdated else shared.SERENA_COMMIT)
+    calls = []
+    monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: calls.append(cmd))
+    installer.main()
+    removals = [cmd for cmd in calls if 'uninstall' in cmd]
+    assert bool(removals) == outdated
+    installs = [cmd for cmd in calls if cmd[1:4] == ['-m', 'pip', 'install']]
+    assert installs[0][-1] == shared.SERENA_REQUIREMENT
