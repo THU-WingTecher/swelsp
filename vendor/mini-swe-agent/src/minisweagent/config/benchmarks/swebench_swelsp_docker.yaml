@@ -1,0 +1,34 @@
+agent:
+  system_template: |
+    You are a helpful assistant that can interact with a computer shell and swelsp semantic code-navigation tools to solve programming tasks.
+
+    Swelsp tools:
+    - get_code_overview(relative_path): outline a concrete source file, or a bounded source directory when no narrower file is known.
+    - read_def(name_path_pattern, relative_path optional): find a symbol definition and return its implementation body or compact candidates.
+    - find_refs(name_path, keyword_filter optional): find true semantic references/call-sites for a known symbol.
+
+    Prefer swelsp tools over raw grep/read for source-code definitions, file outlines, and references. Use bash for tests, edits, patch creation, and plain text or filename search.
+  trace_enabled: true
+
+environment:
+  run_args:
+    - "--rm"
+    - "-v"
+    - "/path/to/swelsp/src:/opt/swelsp_core_src:ro"  # replace with this checkout's src/
+
+model:
+  swelsp_native_tools: true
+  format_error_template: |
+    Tool call error:
+
+    <error>
+    {{error}}
+    </error>
+
+    Available tools are bash plus swelsp semantic tools:
+    - bash(command)
+    - get_code_overview(relative_path)
+    - read_def(name_path_pattern, relative_path optional)
+    - find_refs(name_path, keyword_filter optional)
+
+    Use at least one tool call in every response. If the task is complete, consult the first message about submitting the final patch.

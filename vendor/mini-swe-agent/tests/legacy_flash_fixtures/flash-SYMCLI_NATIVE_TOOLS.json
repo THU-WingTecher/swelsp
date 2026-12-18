@@ -1,0 +1,93 @@
+[
+  {
+    "function": {
+      "description": "Outline a source file — list its classes, functions, and methods with line ranges, without bodies. Returns a compact structural map of every top-level definition. Use for first inspection of any source file you have not seen. The result feeds directly into read_def — copy a returned symbol name into read_def(name_path_pattern=...). Do NOT read an entire source file first — get_code_overview is cheaper and tells you what's in the file in one structural map.",
+      "name": "get_code_overview",
+      "parameters": {
+        "properties": {
+          "relative_path": {
+            "description": "Source file, source directory, or repo root relative to the project root. Prefer concrete source files.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relative_path"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "Find where a symbol is defined across the project AND return its source body in one call. LSP-grounded — handles inheritance, re-exports, and aliases that text search cannot. When to use: you see a class/function/method name in code and want to locate the definition; you're about to edit a symbol — get its body + location in one call (no follow-up read needed). Call several read_defs in parallel rather than one-by-one when multiple symbols need reading. Do NOT use grep with patterns like 'class Foo' or 'def foo' — grep matches comments, docstrings, and string literals; read_def returns only true definitions. Use grep ONLY for arbitrary text patterns.",
+      "name": "read_def",
+      "parameters": {
+        "properties": {
+          "name_path_pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              }
+            ],
+            "description": "Symbol name pattern, for example 'Class/method' or 'method'. Pass a LIST of names to read several symbols in one call — each gets its own section with one body. Dotted 'Class.method' normalizes to 'Class/method'; Go receiver style ('(*Recv) Method') and Rust impl style ('Type::method') recover to the flat method name."
+          },
+          "relative_path": {
+            "description": "File or directory scope relative to the project root. Pass it whenever you know where the symbol lives — scoping keeps same-named definitions from unrelated parts of the repo out of your context. Omit it only when you genuinely don't know the location.",
+            "type": "string"
+          },
+          "show_all": {
+            "description": "When the pattern matches many definitions, read_def returns a names-only list. Pass show_all=true to get every match at once instead: all headers (location, kind, line range) are included, and full bodies are inlined up to an output budget. When using show_all=true, scope with relative_path so more bodies fit the budget.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name_path_pattern"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "Find every call site, import, or reference of a symbol across the project. LSP-grounded — only true semantic references, no false positives from comments, docstrings, or string literals. When to use: 'Who calls this method?' — tracing upstream usage; refactoring a signature and need all callers; verifying a symbol is used before removing it. Do NOT use grep with patterns like 'foo(' — grep matches arbitrary string occurrences; find_refs finds true references. Use grep ONLY for arbitrary text.",
+      "name": "find_refs",
+      "parameters": {
+        "properties": {
+          "keyword_filter": {
+            "description": "Optional comma-separated keywords; keep only callers whose containing body includes every keyword.",
+            "type": "string"
+          },
+          "name_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              }
+            ],
+            "description": "Exact symbol name or name_path, for example 'Class/method'. Pass a LIST to look up references for several symbols in one call."
+          }
+        },
+        "required": [
+          "name_path"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  }
+]

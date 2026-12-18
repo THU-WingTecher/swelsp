@@ -1,0 +1,39 @@
+# All external paths centralized here. `/path/to/...` values are placeholders: replace them for your machine
+# or set the environment variable noted per key.
+# Values that do not start with '/' are RELATIVE TO THE REPO ROOT (scripts/serena_bridge.sh resolves
+# them; Python callers should do the same). Absolute values are machine-specific externals; override
+# them with the environment variables noted per key (serena_bridge.sh honours SERENA_PY / SWELSP_VENV_PY /
+# SWELSP_SRC).
+#
+# All source code (swelsp_core, serena_agent, inject, bin/) lives under src/.
+# serena-fork (upstream LSP engine) stays in vendor/.
+
+[binaries]
+claude_bin = "/path/to/claude"
+opencode_bin_inject = "/path/to/opencode-native"
+opencode_bin_pure = "/path/to/opencode-native-pure"
+
+[venvs]
+swelsp_venv_python = ".venv/bin/python"           # env: SWELSP_VENV_PY
+serena_python = "/path/to/serena-agent/bin/python"   # external: `uv tool install serena-agent==1.1.2`; env: SERENA_PY
+
+[serena]
+src = "src"                                        # env: SWELSP_SRC
+mcp_server = "vendor/swelsp-mcp-server.py"
+
+[repos]
+verified_cache = "/path/to/verified/repos-cache"
+multilingual_cache = "/path/to/multilingual/repos-cache"
+hf_datasets_cache = "/path/to/huggingface/datasets"
+
+[instance_ids]
+verified_100 = "/path/to/verified_100_ids.json"   # optional legacy instance-id list
+
+[credentials]
+opencode_config = "/path/to/opencode/opencode.json"
+deepseek_anthropic_base = "https://api.deepseek.com/anthropic"
+
+[legacy]
+native_explore_fix2 = "/path/to/native-explore-fix2"
+swelsp_hook_upstream = "/path/to/swelsp-hook"
+swe_playground = "/path/to/swe-playground"

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "swelsp-workspace"
+version = "0.1.0"
+description = "SWELSP (semantic code-navigation tools for coding agents): runtime, LSP bridge and agent adapters"
+requires-python = ">=3.12"
+dependencies = [
+    "tree-sitter>=0.23.0,<1",
+    "tree-sitter-language-pack>=0.3.0,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-timeout>=2.2",
+]
+
+[project.scripts]
+swelsp = "swelsp_core.cli:main"
+
+[tool.setuptools]
+script-files = ["src/bin/serena-call"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["swelsp_core*", "serena_agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+
+[tool.setuptools.package-data]
+swelsp_core = ["*.cjs"]

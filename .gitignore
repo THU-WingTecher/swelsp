@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+.env/
+
+# Serena / LSP runtime
+.serena/
+*.sock
+*.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Logs and runtime state
+logs/
+*.log
+*.pid
+state/
+
+# Experiment run outputs (large, generated; kept outside this repository)
+results/
+experiments/results/
+experiments/tmp-*/
+
+# Prediction outputs
+*.preds.jsonl
+preds.json
+
+# Root-level generated experiment summaries
+/*__*.json
+
+# Harness runtime caches
+experiments/harness/*/sessions/
+experiments/harness/*/cache/
+experiments/harness/*/tmp/
+
+# Local vendor links (symlinks to external checkouts, not content)
+
+# Temporary files
+*.tmp
+*.bak
+.DS_Store
+
+# Generated data kept out of git: rebuild with experiments/harness/openhands/locagent_build_graph.py
+experiments/harness/openhands/locagent_indexes/
+# eval reports must live in <run>/eval/, never at the repo root
+/openhands__*.json
+
+# Local experiment outputs; source remains in the separate local workspace.
+/experiments/
+
+# Local historical material is intentionally excluded from Git history.
+/_archive/
+
+# Local validation environments and experiment runtime data
+/.validation-assets/
+/.venv-*/
+/artifacts/
+/lspai-tests/
+/lspai-workspace/

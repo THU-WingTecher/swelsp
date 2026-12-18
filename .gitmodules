@@ -1,0 +1,7 @@
+[submodule "vendor/serena-fork"]
+	path = vendor/serena-fork
+	url = https://github.com/Gwihwan-Go/serena.git
+	branch = symcli-fork
+[submodule "vendor/loc-agent"]
+	path = vendor/loc-agent
+	url = https://github.com/gersteinlab/LocAgent.git

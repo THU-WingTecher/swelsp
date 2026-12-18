@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Shell-callable wrapper that sends a Serena tool request to the bridge daemon.
+
+Reads the Unix-socket path from ``$SERENA_SOCKET``. Argv encodes the tool name
+and its kwargs. On success, prints the tool's string output to stdout and
+exits 0. On failure, prints an error line to stderr and exits non-zero.
+
+Examples:
+
+    serena-call find_symbol --name_path_pattern FITS_rec/_scale_back_ascii \\
+                            --relative_path astropy/io/fits/fitsrec.py \\
+                            --include_body
+    serena-call find_referencing_symbols --name_path FITS_rec/_scale_back_ascii
+    serena-call read_file --relative_path astropy/io/fits/fitsrec.py \\
+                            --start_line 1196 --end_line 1264
+    serena-call replace_symbol_body --name_path FITS_rec/_scale_back_ascii \\
+                            --relative_path astropy/io/fits/fitsrec.py < newbody.py
+
+Flags accept either ``--flag=value`` or ``--flag value``.
+Bool flags without a value default to True (e.g. ``--include_body``).
+If stdin is not a TTY and bytes are available, their content is passed as the
+``body`` kwarg (used by replace_symbol_body / insert_* / create_text_file).
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import shlex
+import sys
+from pathlib import Path
+from typing import Any
+
+TOOL_HELP = """\
+Available tools (read — Serena primitives):
+  get_symbols_overview        --relative_path PATH [--depth N]
+  find_symbol                 --name_path_pattern NP [--relative_path PATH] [--include_body]
+                              [--depth N] [--substring_matching]
+  find_referencing_symbols    --name_path NP
+  search_for_pattern          --substring_pattern REGEX [--relative_path PATH]
+                              [--context_lines_before N] [--context_lines_after N]
+                              [--restrict_search_to_code_files]
+  read_file                   --relative_path PATH [--start_line N] [--end_line N]
+  list_dir                    --relative_path PATH [--recursive] [--max_answer_chars N]
+  find_file                   --file_mask GLOB [--relative_path DIR]
+
+Available tools (edit — Serena primitives):
+  replace_symbol_body         --name_path NP --relative_path PATH [--body TEXT | stdin]
+  insert_after_symbol         --name_path NP --relative_path PATH [--body TEXT | stdin]
+  insert_before_symbol        --name_path NP --relative_path PATH [--body TEXT | stdin]
+  create_text_file            --relative_path PATH [--content TEXT | stdin]
+
+Available tools (reasoning operators — layered on Serena):
+  get_tokens                  --name_path NP --relative_path PATH
+                                Identifier -> definition map for a symbol body.
+                                Suppresses locals and stdlib deps.
+  deep_think                  --name_path NP --relative_path PATH [--depth N]
+                                BFS expansion of cross-scope dependencies.
+                                Emits source + deps per level + agent instructions.
+  call_chain                  --name_path NP --relative_path PATH [--direction incoming|outgoing]
+                                Recursive LSP call hierarchy with call-site snippets.
+
+Available tools (symbol-aware ReAct loop):
+  analyze_code                --name_path NP --relative_path PATH
+                                Annotated source body + SYMBOL TABLE assigning
+                                stable IDs (S1, S2, ...) to every external
+                                reference. Use this FIRST on the entry-point
+                                symbol of your task.
+  goto_symbol                 --symbol_id S<n>
+                                Dereference an Sn from the table — runs
+                                analyze_code on the underlying symbol and
+                                extends the registry with new sub-symbols.
+  verify_patch                [--test_paths "PATH PATH"] [--max_seconds N]
+                                Run pytest on the current diff. Returns
+                                PASS or FAIL with the failing test tail.
+                                MUST be called before SOLVE.
+"""
+
+
+class BridgeError(Exception):
+    """A bridge transport failure with a stable category for callers to match."""
+
+    def __init__(self, category: str, message: str, exit_code: int = 2) -> None:
+        super().__init__(message)
+        self.category = category
+        self.exit_code = exit_code
+
+
+def _parse_args(argv: list[str]) -> tuple[str, dict[str, Any]]:
+    if not argv or argv[0] in {"-h", "--help", "help"}:
+        print(TOOL_HELP)
+        sys.exit(0)
+    tool = argv[0]
+    kwargs: dict[str, Any] = {}
+    i = 1
+    while i < len(argv):
+        tok = argv[i]
+        if not tok.startswith("--"):
+            raise SystemExit(f"serena-call: expected --flag, got {tok!r}")
+        key = tok[2:]
+        value: Any
+        if "=" in key:
+            key, value = key.split("=", 1)
+            kwargs[key] = _coerce(value)
+            i += 1
+            continue
+        # Look at next token to decide if it's a value or another flag.
+        if i + 1 >= len(argv) or argv[i + 1].startswith("--"):
+            # Bare flag -> True.
+            kwargs[key] = True
+            i += 1
+            continue
+        kwargs[key] = _coerce(argv[i + 1])
+        i += 2
+    return tool, kwargs
+
+
+def _coerce(s: str) -> Any:
+    lower = s.lower()
+    if lower == "true":
+        return True
+    if lower == "false":
+        return False
+    if lower == "null" or lower == "none":
+        return None
+    # Try int first, then float.
+    try:
+        return int(s)
+    except ValueError:
+        pass
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    return s
+
+
+def _maybe_stdin_body(kwargs: dict[str, Any]) -> None:
+    """Edit tools take a body/content via stdin when not provided on the CLI."""
+    body_keys = {"body", "content", "new_body", "new_content"}
+    if any(k in kwargs for k in body_keys):
+        return
+    if sys.stdin is None or sys.stdin.isatty():
+        return
+    data = sys.stdin.read()
+    if data:
+        kwargs["body"] = data
+
+
+def _send(socket_path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    budget = float(os.environ.get("SWELSP_SEMANTIC_BUDGET_S", "150"))
+    if not 0 < budget <= 150:
+        raise ValueError("invalid semantic budget")
+    payload["budget_s"] = budget
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(budget + 10)
+    try:
+        sock.connect(socket_path)
+    except FileNotFoundError as e:
+        raise BridgeError(
+            "socket_missing",
+            f"SERENA_SOCKET path does not exist ({socket_path}); bridge is not running",
+        ) from e
+    except ConnectionRefusedError as e:
+        raise BridgeError(
+            "connection_refused",
+            f"cannot connect to Serena bridge at {socket_path}: {e}",
+        ) from e
+    except ConnectionResetError as e:
+        raise BridgeError(
+            "connection_reset",
+            f"connection reset while connecting to Serena bridge at {socket_path}: {e}",
+        ) from e
+    except OSError as e:
+        category = "connection_reset" if "reset" in str(e).lower() else "connect_failed"
+        raise BridgeError(
+            category,
+            f"cannot connect to Serena bridge at {socket_path}: {e}",
+        ) from e
+    try:
+        try:
+            sock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+            buf = bytearray()
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                if b"\n" in buf:
+                    break
+        except TimeoutError as e:
+            raise BridgeError(
+                "response_timeout",
+                "Bridge connected but response timed out. LS may still be initializing or indexing; retry after initialization",
+            ) from e
+        except ConnectionResetError as e:
+            raise BridgeError(
+                "connection_reset",
+                f"connection reset while waiting for Serena bridge response at {socket_path}: {e}",
+            ) from e
+        except OSError as e:
+            category = "connection_reset" if "reset" in str(e).lower() else "io_failed"
+            raise BridgeError(
+                category,
+                f"Serena bridge I/O failed at {socket_path}: {e}",
+            ) from e
+        if not buf:
+            raise BridgeError(
+                "empty_response",
+                "Serena bridge returned empty response; bridge may have exited or reset the connection",
+            )
+        try:
+            return json.loads(bytes(buf).decode("utf-8").strip())
+        except json.JSONDecodeError as e:
+            raise BridgeError(
+                "invalid_response",
+                f"Serena bridge returned invalid JSON: {e}",
+            ) from e
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+
+
+def main() -> int:
+    socket_path = os.environ.get("SERENA_SOCKET")
+    project = os.environ.get("SERENA_CWD") or os.getcwd()
+    hint = ("Bridge not running or socket unavailable. Start it with: "
+            + shlex.join([sys.executable, "-m", "serena_agent.bridge", project, socket_path or "/tmp/swelsp.sock"])
+            + "; set SERENA_SOCKET to that socket path.")
+    if not socket_path or not Path(socket_path).exists():
+        print(hint, file=sys.stderr)
+        return 2
+
+    tool, kwargs = _parse_args(sys.argv[1:])
+    # Edit tools accept a body/content via stdin. analyze_trace also takes
+    # the test runner's output via stdin (mapped to ``body``).
+    if tool in {"replace_symbol_body", "insert_after_symbol", "insert_before_symbol",
+                "create_text_file", "analyze_trace"}:
+        _maybe_stdin_body(kwargs)
+
+    try:
+        resp = _send(socket_path, {"tool": tool, "args": kwargs})
+    except BridgeError as e:
+        recovery = f" {hint}" if e.category in {"socket_missing", "connection_refused"} else ""
+        msg = f"Semantic backend error ({e.category}): {e}.{recovery}"
+        print(f"serena-call: {msg}", file=sys.stderr)
+        return e.exit_code
+
+    if resp.get("ok"):
+        out = resp.get("output") or ""
+        if isinstance(out, str) and out.lstrip().startswith(("Error executing tool:", "Error: ")):
+            print(out, file=sys.stderr)
+            return 1
+        sys.stdout.write(out)
+        if not out.endswith("\n"):
+            sys.stdout.write("\n")
+        return 0
+    else:
+        err = resp.get("error") or "unknown error"
+        print(f"serena-call ERROR: {err}", file=sys.stderr)
+        tb = resp.get("traceback")
+        if tb and os.environ.get("SERENA_CALL_VERBOSE"):
+            print(tb, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
