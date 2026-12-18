@@ -24,7 +24,7 @@ export SERENA_PY=/path/to/python             # an interpreter with Serena's depe
 
 - Record `git rev-parse HEAD` and `status --short` for this repo and `vendor/serena-fork`.
 - Use the project forks — not upstream Serena or PyPI mini-swe-agent. Check `swelsp_core.__file__` / `solidlsp.__file__` in the interpreters that actually run.
-- **Versions:** core `1f5adb1`, Serena fork `daa98c404a96a9b2afc0a307defb3e872cc797b4`. The Claude one-step installer still pins Serena `6d0f3c5`, which lacks the latest Go/Vue/TS fixes — install the local fork instead.
+- **Versions:** core `33f7352`, Serena fork `daa98c404a96a9b2afc0a307defb3e872cc797b4`. The Claude one-step installer still pins Serena `6d0f3c5`, which lacks the latest Go/Vue/TS fixes — install the local fork instead.
 - **Not supported:** the swe-pruner (SWE-QA output-pruning) baseline is not included in this release — no `vendor/swe-pruner` submodule; `src/swe_pruner_client.py` and the OpenHands pruner tests are kept for reference only.
 
 ## 2️⃣ Framework integration
