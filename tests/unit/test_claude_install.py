@@ -195,3 +195,55 @@ def test_install_upgrades_loading_without_changing_other_servers(tmp_path, loadi
     install(tmp_path)
     assert path.read_bytes() == before
     assert 'no ToolSearch step is needed' in (tmp_path / 'CLAUDE.md').read_text()
+
+
+def test_install_warns_when_claude_code_disabled_the_server(tmp_path, capsys):
+    (tmp_path/'.claude').mkdir()
+    (tmp_path/'.claude/settings.local.json').write_text(json.dumps({'disabledMcpjsonServers': ['swelsp']}))
+    install(tmp_path)
+    out = capsys.readouterr().out
+    assert 'WARNING' in out and 'claude mcp reset-project-choices' in out
+    # The user's choice is reported, not silently overwritten.
+    assert json.loads((tmp_path/'.claude/settings.local.json').read_text())['disabledMcpjsonServers'] == ['swelsp']
+    (tmp_path/'.claude/settings.local.json').write_text(json.dumps({'disabledMcpjsonServers': ['other']}))
+    install(tmp_path)
+    assert 'WARNING' not in capsys.readouterr().out
+
+
+def test_install_next_steps_name_the_non_default_choices(tmp_path, capsys):
+    install(tmp_path)
+    out = capsys.readouterr().out
+    assert 'Yes, I trust this folder' in out and 'Use this MCP server' in out
+    assert 'WARNING' not in out
+
+
+def test_go_project_without_gopls_warns(tmp_path, monkeypatch):
+    from swelsp_core.adapters import claude_code
+    gobin = tmp_path/'gopath/bin'
+    gobin.mkdir(parents=True)
+    monkeypatch.setattr(claude_code.shutil, 'which', lambda name: None)
+    monkeypatch.setattr(claude_code.subprocess, 'run',
+                        lambda *a, **k: type('R', (), {'stdout': str(tmp_path/'gopath') + '\n'})())
+    project = tmp_path/'proj'
+    project.mkdir()
+    assert claude_code.setup_warnings(project, {}) == []          # not a Go project
+    (project/'go.mod').write_text('module example.com/x\n')
+    [warning] = claude_code.setup_warnings(project, {})
+    assert 'gopls is not on PATH' in warning and 'go install golang.org/x/tools/gopls@latest' in warning
+    (gobin/'gopls').write_text('')
+    [warning] = claude_code.setup_warnings(project, {})
+    assert f'installed in {gobin}' in warning
+    monkeypatch.setattr(claude_code.shutil, 'which', lambda name: '/usr/bin/gopls')
+    assert claude_code.setup_warnings(project, {}) == []
+
+
+def test_go_project_without_go_toolchain_warns(tmp_path, monkeypatch):
+    from swelsp_core.adapters import claude_code
+    def missing(*a, **k):
+        raise FileNotFoundError('go')
+    monkeypatch.setattr(claude_code.shutil, 'which', lambda name: None)
+    monkeypatch.setattr(claude_code.subprocess, 'run', missing)
+    (tmp_path/'svc').mkdir()
+    (tmp_path/'svc/go.mod').write_text('module example.com/svc\n')
+    [warning] = claude_code.setup_warnings(tmp_path, {})
+    assert 'Install Go' in warning

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import shlex
+import shutil
+import subprocess
 from pathlib import Path
 
 from ..spec import CLAUDE_CODE_PUBLIC_TOOL_NAMES
@@ -101,6 +103,32 @@ def render(output_dir: Path, *, repo_root: Path, python: str) -> None:
     (output_dir / "settings.json").write_text(json.dumps(settings, indent=2))
 
 
+def setup_warnings(project: Path, settings: dict) -> list[str]:
+    """Problems that would make a successful install unusable in Claude Code."""
+    warnings = []
+    if 'swelsp' in (settings.get('disabledMcpjsonServers') or []):
+        warnings.append(
+            'Claude Code has the swelsp MCP server disabled for this project (it was rejected at the '
+            '"New MCP server found" prompt). Re-running this installer does not change that choice. To fix it, '
+            f'run `claude mcp reset-project-choices` in {project}, restart Claude Code, and choose "Use this MCP server".')
+    go_markers = ('go.mod', 'go.work', '*/go.mod', '*/*/go.mod')
+    if any(next(project.glob(marker), None) for marker in go_markers) and not shutil.which('gopls'):
+        try:
+            gopath = subprocess.run(['go', 'env', 'GOPATH'], capture_output=True, text=True, timeout=30).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            gopath = ''
+        gobin = Path(gopath.split(':')[0]) / 'bin' if gopath else None
+        if gobin and (gobin / 'gopls').exists():
+            fix = f'It is installed in {gobin}; add that directory to PATH.'
+        elif gobin:
+            fix = f'Install it with `go install golang.org/x/tools/gopls@latest` and add {gobin} to PATH.'
+        else:
+            fix = 'Install Go (https://go.dev/doc/install), then `go install golang.org/x/tools/gopls@latest`, and add $(go env GOPATH)/bin to PATH.'
+        warnings.append(f'This is a Go project, but gopls is not on PATH, so SWELSP calls will fail. {fix} '
+                        'Use the same PATH when you start Claude Code.')
+    return warnings
+
+
 def install(project: Path) -> None:
     """Merge project-local configuration without touching user-global settings."""
     import os
@@ -188,4 +216,10 @@ def install(project: Path) -> None:
             else:
                 write(path, original[path])
         raise
-    print(f'SWELSP configured for {project}. Start Claude Code here, approve the project MCP server, and check /mcp.')
+    print(f'SWELSP configured for {project}.\n'
+          'Next: start `claude` in that directory. Neither first-run choice is the default, so use the arrow keys:\n'
+          '  - folder trust prompt: "Yes, I trust this folder"\n'
+          '  - "New MCP server found in this project: swelsp": "Use this MCP server"\n'
+          'Then check that /mcp lists swelsp.')
+    for warning in setup_warnings(project, settings):
+        print(f'WARNING: {warning}')

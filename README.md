@@ -36,7 +36,7 @@ Your language server **already knows** where every symbol is defined and who ref
 <sub>✅ Supported and tested · 🔄 In progress · ❌ Not supported</sub>
 
 - **OpenHands & mini-swe-agent** — validated across all nine languages in our SWE-bench Multilingual and SWE-QA experiments.
-- **Claude Code** — the primary target. Python, Go, and JS/TS are tested on real projects (Requests, Flask, gin, Prometheus, Express, NestJS); Go and JS/TS use the latest fixes in our Serena fork, which are newer than the version pinned by the one-step installer. C, C++, Ruby, Rust, and PHP have language-server support and are being tested in Claude Code. Java is not supported due to JDTLS issues.
+- **Claude Code** — the primary target. Python, Go, and JS/TS are tested on real projects (Requests, Flask, gin, Prometheus, Express, NestJS). C, C++, Ruby, Rust, and PHP have language-server support and are being tested in Claude Code. Java is not supported due to JDTLS issues.
 
 ---
 
@@ -55,6 +55,8 @@ Your language server **already knows** where every symbol is defined and who ref
 ## 🚀 Quick Start
 
 > **You'll need:** Linux · Python 3.12+ · Git · internet access · [Claude Code](https://code.claude.com) installed and logged in
+>
+> **Go projects** also need `gopls` on your `PATH`: `go install golang.org/x/tools/gopls@latest`, then add `$(go env GOPATH)/bin` to `PATH`. The installer warns if it can't find it.
 
 **1️⃣ Clone SWELSP**
 
@@ -99,7 +101,14 @@ cd /absolute/path/to/project
 claude
 ```
 
-Approve the `swelsp` MCP server, check `/mcp`, then try:
+On first launch Claude Code asks two questions. **Neither default is the one you want**, so use the arrow keys before pressing Enter:
+
+| Prompt | Choose | If you just press Enter |
+| --- | --- | --- |
+| Folder trust (*"This folder configures hooks…"*) | **Yes, I trust this folder** | Claude Code exits |
+| *"New MCP server found in this project: swelsp"* | **Use this MCP server** | SWELSP stays disabled for this project ([how to fix](#-faq--troubleshooting)) |
+
+Check that `/mcp` lists `swelsp`, then try:
 
 > 💬 *"Find the definition of a function in this project, explain it, and show its callers."*
 
@@ -258,10 +267,26 @@ Probably not. On first use, Serena starts your project's language server and may
 <details>
 <summary><b>I don't see the tools in Claude Code.</b></summary>
 
-1. Make sure you approved the `swelsp` server, then check `/mcp` and `/hooks`.
-2. Run `claude mcp list` from your project directory and inspect Claude Code's MCP stderr logs.
+1. **Rejected the server by mistake** (pressed Enter at *"New MCP server found"*)? Claude Code remembers that choice, and re-running the installer doesn't change it (the installer prints a warning). Reset it, then restart and choose **Use this MCP server**:
+   ```bash
+   cd /absolute/path/to/project
+   claude mcp reset-project-choices
+   ```
+2. Check `/mcp` and `/hooks`, run `claude mcp list` from your project directory, and inspect Claude Code's MCP stderr logs.
 3. Restart the session after installing — tool schemas load at session start.
 4. Use a current Claude Code version (verified with 2.1.325).
+</details>
+
+<details>
+<summary><b>SWELSP calls are refused in headless mode (<code>claude -p</code>).</b></summary>
+
+Headless runs can't show a permission prompt, so tool calls that aren't explicitly allowed are refused, even after you approved the server. Allow the SWELSP tools:
+
+```bash
+claude -p "Who calls RouterGroup/handle?" --allowedTools "mcp__swelsp__*"
+```
+
+To allow them permanently for this project, add `"mcp__swelsp__*"` to `permissions.allow` in `.claude/settings.local.json`. The installer doesn't do this for you.
 </details>
 
 <details>

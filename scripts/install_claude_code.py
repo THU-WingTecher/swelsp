@@ -34,7 +34,7 @@ def main():
     env.pop('PYTHONPATH', None)
     env.pop('PYTHONHOME', None)
     env['PYTHONNOUSERSITE'] = '1'
-    serena = 'serena-agent @ git+https://github.com/Gwihwan-Go/serena.git@6d0f3c54e42d7bee21f6f5a9e4d2ad2c00b0dd60'
+    serena = 'serena-agent @ git+https://github.com/Gwihwan-Go/serena.git@daa98c404a96a9b2afc0a307defb3e872cc797b4'
     subprocess.run([str(python), '-m', 'pip', 'install', str(source), serena], env=env, check=True)
     scope_args = ['--mode', args.mode] if args.mode else []
     for item in args.include:
