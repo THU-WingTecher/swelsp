@@ -20,7 +20,7 @@ def main():
         parser.error('Python 3.12+ is required')
     codex = shutil.which('codex')
     if not codex:
-        parser.error('Install Codex first: npm install -g @openai/codex@0.142.5')
+        parser.error('Install isolated Codex 0.142.5 and select it on PATH; see docs/CODEX.md')
     version = subprocess.check_output([codex, '--version'], text=True).strip()
     if version != 'codex-cli 0.142.5':
         parser.error(f'Expected codex-cli 0.142.5, found {version}; select the pinned binary on PATH')

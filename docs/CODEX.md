@@ -7,13 +7,16 @@ SWELSP adds three semantic navigation tools and context-only hooks to **Codex CL
 Requirements: Linux, Python 3.12+, Git, Node.js/npm, internet access, and a logged-in Codex CLI. Language servers may download dependencies on first use. The Python path is tested on Linux; other languages retain their existing server requirements.
 
 ```bash
-npm install -g @openai/codex@0.142.5
+npm install --prefix "$HOME/.local/share/swelsp/codex-cli" @openai/codex@0.142.5
+export PATH="$HOME/.local/share/swelsp/codex-cli/node_modules/.bin:$PATH"
 codex --version  # codex-cli 0.142.5
 codex login
 git clone https://github.com/THU-WingTecher/swelsp.git
 cd swelsp
 python3 scripts/install_codex.py --project /absolute/path/to/your/project
 ```
+
+This installs a separate CLI and selects it only in the current shell; your global Codex installation is unchanged. In a new shell, repeat the PATH export above before installing or launching this integration. Avoid `npm install -g @openai/codex@0.142.5`: it would replace (and potentially downgrade) your global Codex. Newer CLI versions are not yet covered by this adapter's validation.
 
 The installer checks the exact CLI version, creates `~/.local/share/swelsp/codex-venv`, installs SWELSP and its pinned Serena dependency, and asks which files to index. For noninteractive setup, append `--mode project`, `--mode full`, or `--mode custom --include src --include tests`. Use `--venv /absolute/path` for a separate environment.
 
