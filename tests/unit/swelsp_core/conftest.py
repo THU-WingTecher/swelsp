@@ -30,11 +30,11 @@ def serena_bridge():
     os.unlink(socket_path)  # mkstemp creates the file; we need a path, not a file
 
     env = os.environ.copy()
-    # fork 的路径必须在 PYTHONPATH 里:uv 工具环境里装的是**上游** serena,
-    # 只给 src 的话 bridge 会加载上游版本。bridge.py 的 _verify_serena_fork()
-    # 会 fail-fast 拦下它,于是夹具起不来、**整套测试静默全 skip**(109 skipped
-    # 而不是 fail,谁也不会注意)。scripts/serena_bridge.sh 一直是显式导出这个
-    # 路径的,夹具漏了。
+    # The fork must be on PYTHONPATH: a uv tool environment may provide
+    # **upstream** Serena, and with only src the bridge would load it.
+    # bridge.py's _verify_serena_fork() then fails fast, the fixture cannot
+    # start, and the whole suite is silently skipped instead of failing.
+    # scripts/serena_bridge.sh exports this path explicitly; so does the fixture.
     fork_src = SRC_DIR.parent / "vendor" / "serena-fork" / "src"
     existing_pp = env.get("PYTHONPATH", "")
     parts = [str(SRC_DIR)]

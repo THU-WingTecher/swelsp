@@ -1,7 +1,7 @@
 """Harness-independent symbol annotation for grep/rg observations.
 
 Shared text and JSON rendering use Annotator's per-call budget. GrepHook
-preserves MSE's per-instance cache, container path mapping and single-file
+preserves mini-swe-agent's per-instance cache, container path mapping and single-file
 format. These existing arm policies deliberately remain distinct.
 """
 from __future__ import annotations
@@ -18,13 +18,13 @@ SRC_EXTS = (".py", ".go", ".rs", ".java", ".php", ".js", ".jsx", ".ts",
             ".tsx", ".rb", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs",
             ".kt", ".scala", ".swift")
 LINE_RE = re.compile(r"^(\S[^:\n]*?)(:)(\d+)(:)", re.M)
-# 预算按调用算：一次 grep 打到几十个文件时，不能为了注解把每个文件都解析一遍。
+# Per-call budget: a grep that hits dozens of files must not parse every file to annotate it.
 MAX_NEW_FILES = int(os.environ.get("SWELSP_ENRICH_MAX_FILES")
                     or os.environ.get("SWELSP_OC_ENRICH_MAX_FILES", "10"))
 
 
 class Annotator:
-    """把 (path, line) 映射到最内层的包含符号，带预算。"""
+    """Map (path, line) to the innermost enclosing symbol, within the budget."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -83,7 +83,7 @@ class Annotator:
 
 
 def annotate_text(text: str, root: Path) -> str:
-    """`path:line:content` -> `path:line::name_path:content`（miniswe 格式）。"""
+    """`path:line:content` -> `path:line::name_path:content` (mini-swe-agent format)."""
     ann = Annotator(root)
 
     def repl(m: re.Match) -> str:
@@ -97,10 +97,11 @@ def annotate_text(text: str, root: Path) -> str:
 
 
 def annotate_rg_json(text: str, root: Path) -> str:
-    """在每条 match 事件渲染出的行尾追加 `  ::name_path`。
+    """Append `    ::name_path` to the rendered line of each match event.
 
-    opencode 会解析这个事件流，所以事件结构必须原样保留——注解搭在
-    `data.lines.text` 里，那是 opencode 当作不透明内容直接给模型看的字段。
+    OpenCode parses this event stream, so its structure must stay intact. The
+    annotation goes in `data.lines.text`, which OpenCode passes to the model as
+    opaque content.
     """
     ann = Annotator(root)
     out_lines = []
@@ -136,7 +137,7 @@ _GREP_CMD_RE = re.compile(r"(?:^|[|;&\s])(?:grep|rg)\s")
 
 
 class GrepHook:
-    """Search annotation with per-instance caching and per-call budget (MSE policy)."""
+    """Search annotation with per-instance caching and per-call budget (mini-swe-agent policy)."""
     _MAX_NEW_FILES = 10
 
     def __init__(self, worktree):
@@ -241,13 +242,11 @@ _FLAG_WITH_VALUE = {"-e", "-f", "--glob", "-g", "--regexp", "--file", "--type", 
 
 
 def single_file_target(rest: list[str], root: Path) -> str | None:
-    """the one file a search was scoped to, when output carries no
-    `path:` prefix.
+    """The one file a search was scoped to, when output carries no `path:` prefix.
 
     grep/rg print `line:content` (no filename) whenever exactly one file is
-    searched, so the `path:line:` annotator never matches — measured 2,633
-    such searches in the v4-flash M300 run, all silently unannotated. Fixing
-    it needs the path from argv, not from the output.
+    searched, so the `path:line:` annotator never matches. The path has to
+    come from argv, not from the output.
     """
     cand: list[str] = []
     skip = False

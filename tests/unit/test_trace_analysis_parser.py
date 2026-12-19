@@ -103,7 +103,7 @@ def test_trace_analysis_parser_recognizes_multilang_frames(
     ), (language, frames)
 
 
-def test_trace_analysis_path_line_scanner_covers_m300_extensions(tmp_path):
+def test_trace_analysis_path_line_scanner_covers_benchmark_extensions(tmp_path):
     from serena_agent import operators as ops
 
     for rel in [

@@ -104,20 +104,18 @@ for i in $(seq 1 120); do
         if [ "$WARMUP_TIMEOUT" -eq 0 ]; then
             echo "[serena] WARNING: semantic warm-up disabled; proceeding degraded"
         fi
-        # 探针答得上 != 项目索引建完。实测(2026-09-14, lucene 9 实例 × 2 组):
-        # bridge 在 100-141s 就拿到干净无匹配应答并放行,而语言服务真正就绪要
-        # 313-359s —— agent 于是在索引期间开跑,每个语义调用撞死在 per-call
-        # 上限上,表现成"MCP 超时"。因此 Java 再多等一步。
-        # 标记选 "Service is ready":实测它与 "Project is ready" 同秒出现,而且
-        # 有 4 个 lucene 实例只打印前者(它们 57-80s 就绪,并非故障)——只等
-        # Project is ready 会让这些实例白等满超时。
+        # A probe answer does not mean the project index is built. On large Java
+        # repositories (e.g. Lucene) the probe returns a clean no-match reply
+        # minutes before the language server is ready, so the agent starts while
+        # indexing and every semantic call times out. Java therefore waits a
+        # second stage. The marker is "Service is ready": it appears in the same
+        # second as "Project is ready", and some projects print only the former,
+        # so waiting for "Project is ready" alone could wait out the full timeout.
         #
-        # 竞态修复:旧触发条件 DOM_EXT=java || grep eclipse_jdtls 是一次性
-        # 检查,会被快速通过的探针绕过——探针 20s 就通过时 JDTLS 还没在日志里
-        # 出现,DOM_EXT 启发式也可能选错扩展名,Stage 2 就被整个跳过了。
-        # 修法:用 PROBE_LIST 里是否有 .java 文件做触发(基于文件存在,无竞态),
-        # 进入等待后再用 eclipse_jdtls 日志确认 JDTLS 确实启动了——60s 内没确认
-        # 说明 LS 没选 JDTLS(有 .java 但不是主语言),提前退出避免假等。
+        # The trigger is whether PROBE_LIST contains a .java file (based on file
+        # existence, so no race with a fast probe), then the eclipse_jdtls log
+        # line confirms JDTLS started. Without that confirmation within 60s the
+        # language server did not pick JDTLS, so the wait ends early.
         HAS_JAVA=$(printf '%s\n' "$PROBE_LIST" | grep -c '\.java$' || true)
         if [ "$WARMUP_OK" -eq 1 ] && { [ "$HAS_JAVA" -gt 0 ] || grep -q "eclipse_jdtls" "$LOG" 2>/dev/null; }; then
             PR_WAIT="${SWELSP_LS_PROJECT_READY_WAIT:-900}"

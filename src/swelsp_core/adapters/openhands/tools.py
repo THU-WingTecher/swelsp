@@ -1,20 +1,23 @@
-"""swelsp 的三个语义工具，接到 OpenHands SDK 上。
+"""SWELSP's three semantic tools, registered with the OpenHands SDK.
 
-三个 harness 的接入形状各不相同，这里是第三种：
+Each harness integrates differently; this is the third shape:
 
-    miniswe    native toolcall schema（harness 自己解析 <tool_call>）
+    miniswe    native tool-call schema (the harness parses <tool_call>)
     opencode   MCP server + PATH shim
-    OpenHands  **进程内注册 ToolDefinition** —— 不需要 MCP，也不需要 shim
+    OpenHands  **in-process ToolDefinition registration**; no MCP or shim needed
 
-所以这个文件只做两件事：把 swelsp 的三个工具包成 Action/Observation/Executor，
-以及解决"哪个仓库"的问题。工具描述一律取自
-`swelsp_core.native_desc.NATIVE_TOOL_DESCRIPTIONS`——三个 harness 给模型看的
-必须是同一套文案，否则三方对比里"工具描述"就成了未受控变量。
+This file only wraps the three tools as Action/Observation/Executor and
+decides which repository a call targets. Tool descriptions always come from
+`swelsp_core.native_desc.NATIVE_TOOL_DESCRIPTIONS`: every harness must show
+the model the same text, or the description becomes an uncontrolled variable
+when comparing harnesses.
 
-**并发注意**：`swelsp_core.runtime` 从 `SERENA_CWD` 读目标仓库，那是进程级
-环境变量，而 SWE-QA 的 main.py 可以开 `CONCURRENT_WORKERS>1` 个线程、每个线程
-跑不同仓库的题。所以每次调用都在锁里换 env 再换回来。锁把 bridge 调用串行化，
-是明知的代价：换成并发写同一个 env 等于随机把 A 仓库的问题问到 B 仓库上。
+**Concurrency**: `swelsp_core.runtime` reads the target repository from the
+process-wide `SERENA_CWD` environment variable, while SWE-QA's main.py can run
+`CONCURRENT_WORKERS>1` threads on different repositories. Each call therefore
+swaps the environment under a lock and restores it. Serializing bridge calls
+is a deliberate cost; writing one environment concurrently would send
+repository A's question to repository B.
 """
 from __future__ import annotations
 
@@ -31,14 +34,16 @@ from openhands.sdk.tool import ToolExecutor
 from swelsp_core.native_desc import NATIVE_TOOL_DESCRIPTIONS
 from swelsp_core.runtime import run_tool
 
-# 当前对话绑定的仓库与 bridge。main.py 是"一个 repo 多道题"，所以按 repo 设一次即可。
+# Repository and bridge bound to the current conversation. main.py runs many
+# questions per repository, so one binding per repository is enough.
 _binding = threading.local()
 _env_lock = threading.Lock()
 
 
 
-# repo 绝对路径 -> 该 repo 的 bridge socket。批量跑时由 runner 在起 bridge 后登记，
-# 之后每个对话按自己的 workspace 自动取对应的 socket。
+# Absolute repository path -> that repository's bridge socket. In batch runs the
+# runner registers it after starting the bridge; each conversation then looks up
+# the socket for its own workspace.
 _repo_sockets: dict[str, str] = {}
 
 
@@ -47,7 +52,7 @@ def register_repo_socket(repo_path: str | Path, serena_socket: str) -> None:
 
 
 def bind_repo(repo_path: str | Path, serena_socket: Optional[str] = None) -> None:
-    """把后续的 swelsp 调用绑到某个仓库（每道题开跑前调一次）。"""
+    """Bind later SWELSP calls to a repository (call once before each question)."""
     repo = str(Path(repo_path).resolve())
     _binding.repo = repo
     _binding.socket = (serena_socket or _repo_sockets.get(repo)
@@ -62,18 +67,19 @@ socketless_calls = 0
 
 
 def resolve_binding(repo_hint: str = "", socket_hint: str = "") -> tuple[str, str]:
-    """定出这次调用该用哪个仓库、哪个 bridge。
+    """Decide which repository and bridge this call uses.
 
-    **为什么不能只靠 thread-local**:SDK 在执行器线程里跑工具调用,而绑定是在
-    建对话的线程里做的,跨线程 thread-local 就是空的 —— 实测 v4-flash 72 次
-    语义调用里 64 次拿不到 SERENA_SOCKET、v4-pro 56/58 次失败,而工具照样返回
-    "结果"(只是退化成了无 LSP 的路径),没有一处报错。所以真正的绑定挂在
-    **执行器实例**上(每个对话一个),下面几级只是兜底:
+    **Why thread-local alone is not enough**: the SDK runs tool calls on an
+    executor thread, while binding happens on the thread that created the
+    conversation, so a thread-local is empty there. Semantic calls then lose
+    SERENA_SOCKET and silently fall back to the non-LSP path without any error.
+    The real binding therefore lives on the **executor instance** (one per
+    conversation); the remaining levels are fallbacks:
 
-        1. 执行器实例上的显式绑定(create() 时从 conv_state.workspace 取)
-        2. thread-local(单题脚本里 bind_repo() 设的,同线程才有)
-        3. 按仓库路径从 _repo_sockets 回查(批量跑时 runner 登记过)
-        4. 环境变量 SERENA_SOCKET
+        1. explicit binding on the executor instance (from conv_state.workspace in create())
+        2. thread-local (set by bind_repo() in single-question scripts; same thread only)
+        3. lookup by repository path in _repo_sockets (registered by the batch runner)
+        4. the SERENA_SOCKET environment variable
     """
     global socketless_calls
     repo = repo_hint or getattr(_binding, "repo", "") or os.getcwd()
@@ -81,10 +87,11 @@ def resolve_binding(repo_hint: str = "", socket_hint: str = "") -> tuple[str, st
     socket = (socket_hint or getattr(_binding, "socket", "")
               or _repo_sockets.get(repo) or os.environ.get("SERENA_SOCKET", ""))
     if not socket:
-        # 绝不静默:没有 socket 的语义调用会退化成非 LSP 路径,结果看着像成功
+        # Never silent: without a socket a semantic call falls back to the non-LSP
+        # path, and its result looks like a success.
         socketless_calls += 1
-        print(f"[swelsp] WARNING: 语义调用没有 socket(repo={repo});"
-              f" 已累计 {socketless_calls} 次,结果不可信", flush=True)
+        print(f"[swelsp] WARNING: semantic call has no socket (repo={repo});"
+              f" {socketless_calls} so far, results are unreliable", flush=True)
     return repo, socket
 
 
@@ -101,7 +108,7 @@ def _call(tool: str, args: dict, repo_hint: str = "", socket_hint: str = "") -> 
             os.environ["SERENA_SOCKET"] = socket
         try:
             result = run_tool(tool, args)
-        except Exception as exc:  # 工具坏掉不该打死整道题
+        except Exception as exc:  # a broken tool must not abort the whole question
             return f"swelsp {tool} failed: {type(exc).__name__}: {exc}"
         finally:
             for key, value in (("SERENA_CWD", prev_cwd), ("SERENA_SOCKET", prev_sock)):
@@ -113,13 +120,13 @@ def _call(tool: str, args: dict, repo_hint: str = "", socket_hint: str = "") -> 
 
 
 class SwelspObservation(Observation):
-    """工具输出。
+    """Tool output.
 
-    **必须填基类的 `content`**：SDK 走 `to_llm_content`（由 `content` 拼出）
-    序列化成 Responses API 的 `function_call_output`。只填自定义字段的话
-    content 为空，那一轮的 function_call 就没有配对的 output，下一次请求
-    直接 400 "No tool output found for function call fc_…"，而且工具本身
-    看起来调用成功——是个静默失败。
+    **The base-class `content` must be filled**: the SDK serializes it through
+    `to_llm_content` into the Responses API `function_call_output`. With only
+    custom fields, content is empty, the function_call has no matching output,
+    and the next request fails with 400 "No tool output found for function call
+    fc_…" while the tool call itself looks successful.
     """
 
     output: str
@@ -162,13 +169,14 @@ class _Executor(ToolExecutor):
     tool_name = ""
 
     def __init__(self, repo: str = "", socket: str = ""):
-        # 绑定跟着执行器实例走,不放 thread-local:SDK 在别的线程里调工具。
+        # The binding lives on the executor instance, not in a thread-local: the
+        # SDK calls tools on another thread.
         self.repo = repo
         self.socket = socket
 
     def __call__(self, action, conversation=None) -> SwelspObservation:  # noqa: ARG002
-        # `kind` 是 SDK 给 Action 基类加的判别字段，不是工具参数——透传过去
-        # swelsp 会当成未知参数。
+        # `kind` is the SDK's discriminator field on the Action base class, not a
+        # tool argument; passing it through would be an unknown SWELSP argument.
         args = {k: v for k, v in action.model_dump().items()
                 if v is not None and k not in Action.model_fields}
         return SwelspObservation.of(
@@ -188,11 +196,13 @@ class FindRefsExecutor(_Executor):
 
 
 class _SwelspTool(ToolDefinition):
-    """三个工具形状相同，只差 Action/Executor/描述。
+    """The three tools share one shape; only Action, Executor and description differ.
 
-    工具名由 SDK 从类名推导（`__init_subclass__` 里 camel→snake，去掉 `_tool`
-    后缀），所以类名必须写实：`SwelspReadDefTool` → `swelsp_read_def`，与
-    opencode MCP 侧的工具名对齐。名字不能靠构造参数改，也不能事后改 __name__。
+    The SDK derives the tool name from the class name (camel -> snake in
+    `__init_subclass__`, dropping the `_tool` suffix), so class names must be
+    exact: `SwelspReadDefTool` -> `swelsp_read_def`, matching the OpenCode MCP
+    tool names. The name cannot be set through constructor arguments or by
+    changing __name__ afterwards.
     """
 
     swelsp_name: ClassVar[str] = ""
@@ -202,13 +212,15 @@ class _SwelspTool(ToolDefinition):
     @classmethod
     def create(cls, conv_state=None, executor: Optional[ToolExecutor] = None
                ) -> Sequence[ToolDefinition]:
-        # conv_state 带着 workspace：**每个对话都按它重绑一次**，不能只在未绑定
-        # 时兜底——批量跑是线程池，一个线程会先后处理不同仓库的题，留着上一题的
-        # 绑定就会拿 A 仓库的索引回答 B 仓库的问题，而且不报错。
+        # conv_state carries the workspace: **rebind for every conversation**, not
+        # only when unbound. Batch runs use a thread pool, so one thread handles
+        # questions from different repositories in turn; a stale binding would
+        # silently answer repository B's question from repository A's index.
         workspace = getattr(getattr(conv_state, "workspace", None), "working_dir", None)
         if workspace:
             bind_repo(workspace)
-        # 把仓库与 socket 定死在执行器实例上,这样工具在哪个线程被调都不影响。
+        # Pin repository and socket on the executor instance, so the calling
+        # thread does not matter.
         repo, socket = resolve_binding(workspace or "")
         return [cls(
             description=NATIVE_TOOL_DESCRIPTIONS[cls.swelsp_name],
@@ -237,20 +249,23 @@ class SwelspFindRefsTool(_SwelspTool):
 
 
 def annotated_bash(conv_state) -> List[ToolDefinition]:
-    """swe-pruner 的 Bash 工具 + grep 命中行的符号归属注解。
+    """swe-pruner's Bash tool plus enclosing-symbol annotations for grep hits.
 
-    **拿的就是他们那个工具对象，只把执行器换成包了一层的**：工具名、描述、
-    Action 类型全部原样。自己新建一个 ToolDefinition 的话，类名会推导出
-    `annotated_bash` 这个新工具名——模型在 swelsp 臂看到的工具名就和
-    vanilla/pruner 臂不一样了，对比里凭空多一个没人声明的变量。
+    **This reuses their tool object and only wraps its executor**: tool name,
+    description and Action type stay unchanged. A new ToolDefinition would
+    derive the new name `annotated_bash`, so the model would see a different
+    tool name than in the baseline configurations, adding an undeclared
+    variable to the comparison.
 
-    注解本身与 miniswe / opencode 共用 `swelsp_core.hooks.grep`；
-    `SWELSP_OH_GREP_HOOK=0` 关闭。注解失败一律返回原观察。
+    The annotation is shared with miniswe and opencode via
+    `swelsp_core.hooks.grep`; `SWELSP_OH_GREP_HOOK=0` disables it. Any
+    annotation failure returns the original observation.
     """
     from tool_utils import origin_bash
 
-    # 注解的根目录也不能靠 thread-local:bash 工具同样在执行器线程里被调,
-    # 取到空的仓库路径就会静默地一条注解都不产。
+    # The annotation root cannot rely on a thread-local either: the bash tool
+    # also runs on the executor thread, and an empty repository path would
+    # silently produce no annotations.
     workspace = getattr(getattr(conv_state, "workspace", None), "working_dir", None)
     bound_repo, _ = resolve_binding(workspace or "")
 
@@ -267,10 +282,10 @@ def annotated_bash(conv_state) -> List[ToolDefinition]:
                     return obs
                 if annotated == obs.output:
                     return obs
-                # 模型实际看到的是 `original_output`：swe-pruner 的
-                # BashObservation.to_llm_content 在非 prune 路径下渲染的是它，
-                # 不是 `output`,更不是基类的 `content`。只改 output 的话注解
-                # 全在日志里、一个字也到不了模型——静默失败。
+                # The model sees `original_output`: swe-pruner's
+                # BashObservation.to_llm_content renders it on the non-prune path,
+                # not `output` or the base-class `content`. Changing only output
+                # would leave the annotations in logs and never reach the model.
                 return obs.model_copy(update={
                     "output": annotated,
                     "original_output": annotated,
@@ -294,8 +309,9 @@ def swelsp_find_refs(conv_state) -> List[ToolDefinition]:
     return list(SwelspFindRefsTool.create(conv_state))
 
 
-# 键是 SDK 推导出的工具名（类名 camel→snake，去 _tool 后缀）——register_tool
-# 与 Tool(name=...) 必须用它，否则注册名与工具名对不上。
+# Keys are the SDK-derived tool names (class name camel -> snake, without the
+# _tool suffix); register_tool and Tool(name=...) must use them so the
+# registered and tool names match.
 SWELSP_TOOL_FACTORIES = {
     SwelspGetCodeOverviewTool.name: swelsp_get_code_overview,
     SwelspReadDefTool.name: swelsp_read_def,
@@ -304,10 +320,10 @@ SWELSP_TOOL_FACTORIES = {
 
 
 def register_swelsp_tools(only: "List[str] | None" = None) -> List[str]:
-    """在 main.py 的 register_tool("Bash", ...) 旁边调一次，返回工具名。
+    """Call once next to main.py's register_tool("Bash", ...); returns tool names.
 
-    only: 只注册这些工具(短名 read_def/find_refs/get_code_overview 或全名
-    swelsp_*)，用于消融臂。None = 全部三个。
+    only: register only these tools (short names read_def/find_refs/
+    get_code_overview or full swelsp_* names), for ablations. None = all three.
     """
     from openhands.sdk.tool import register_tool
 

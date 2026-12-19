@@ -1,7 +1,8 @@
-"""opencode PATH-shim 注解逻辑。
+"""Annotation logic of the OpenCode PATH shim.
 
-覆盖真实运行里实际走到的路径：opencode 内置 grep 工具的 `rg --json` 事件流、
-agent 自己写的 grep 文本输出，以及"注解不了就必须原样返回"这条底线。
+Covers the paths real runs take: the `rg --json` event stream of OpenCode's
+built-in grep tool, grep text output written by the agent, and the rule that
+output that cannot be annotated is returned unchanged.
 """
 import json
 import sys
@@ -37,7 +38,7 @@ def test_rg_json_annotation_keeps_the_event_shape(repo):
     out = enrich.annotate_rg_json(json.dumps(evt) + "\n", repo)
     parsed = json.loads(out.strip())
     assert parsed["type"] == "match"
-    assert parsed["data"]["submatches"] == evt["data"]["submatches"], "事件结构必须原样保留"
+    assert parsed["data"]["submatches"] == evt["data"]["submatches"], "event structure must be preserved"
     assert "::Calc/divide" in parsed["data"]["lines"]["text"]
 
 
@@ -52,7 +53,7 @@ def test_rg_json_leaves_non_match_events_untouched(repo):
 
 
 def test_malformed_json_stream_is_returned_verbatim(repo):
-    """rg 的输出不总是完整 JSON（截断、二进制提示）——这时必须原样吐回。"""
+    """rg output is not always complete JSON (truncation, binary notices); return it unchanged then."""
     text = '{"type":"match","data":{broken\n not json at all\n'
     assert enrich.annotate_rg_json(text, repo) == text
 

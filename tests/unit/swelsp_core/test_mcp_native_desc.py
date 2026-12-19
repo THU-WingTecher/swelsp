@@ -1,6 +1,6 @@
-"""MCP 描述与 native toolcall 文案必须保持一致。
+"""MCP descriptions must match the native tool-call text.
 
-漂移在这里失败,而不是等到两个 harness 的实验结论对不上才发现。
+Drift fails here instead of surfacing later as inconsistent harness results.
 """
 import ast
 import os
@@ -28,10 +28,10 @@ def _native_tools() -> dict:
 def test_mirror_matches_native(name):
     fn = _native_tools()[name]
     assert NATIVE_TOOL_DESCRIPTIONS[name] == fn["description"], (
-        f"{name} 的镜像描述与 native 已漂移 — 更新 swelsp_core/native_desc.py")
+        f"{name} mirror description drifted from native; update swelsp_core/native_desc.py")
     props = fn["parameters"]["properties"]
     for arg, desc in NATIVE_PARAM_DESCRIPTIONS[name].items():
-        assert desc == props[arg]["description"], f"{name}.{arg} 参数描述漂移"
+        assert desc == props[arg]["description"], f"{name}.{arg} argument description drifted"
 
 
 def test_env_gate_off_by_default(monkeypatch):
@@ -41,4 +41,4 @@ def test_env_gate_off_by_default(monkeypatch):
     gco = tools.get("get_code_overview")
     assert gco is not None
     assert gco["description"] != NATIVE_TOOL_DESCRIPTIONS["get_code_overview"], (
-        "默认不应改变现有 MCP 消费者(如 Claude Code)看到的描述")
+        "by default, descriptions seen by existing MCP clients (e.g. Claude Code) must not change")

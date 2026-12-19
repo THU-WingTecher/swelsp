@@ -48,7 +48,7 @@ Your language server **already knows** where every symbol is defined and who ref
 | --- | --- |
 | 🔍 **Three semantic tools** | `get_code_overview`, `read_def`, `find_refs` — symbols, definitions, and callers straight from the language server |
 | ⚡ **One-command setup** | A single script creates an isolated venv and merges config into your project — existing settings are preserved and backed up |
-| 🤝 **Nudges, never blocks** | Hooks add a short hint during exploration and go quiet once SWELSP is used. After a search, they name the function or class around each hit and tell you in one line (*swelsp automatically added 4 symbol definitions*). `grep`, `Read`, and Bash still work immediately |
+| 🤝 **Nudges, never blocks** | A one-time hint suggests SWELSP during exploration and stops once SWELSP is used. After every search with line numbers, hooks name the function or class around each hit and tell you in one line (*swelsp automatically added 4 symbol definitions*). `grep`, `Read`, and Bash still work immediately |
 | 🎯 **You choose the scope** | Index tests too, even when Pyright's `include = ["src"]` would hide them — without rewriting your project config |
 | 📊 **Measured results** | Paired runs with/without SWELSP on Requests, gin, Prometheus, and Express ([results](#-real-world-results)) |
 
@@ -144,7 +144,7 @@ Both runs correctly traced `Session.request` → `Session.send` → `adapter.sen
 **Code question → Symbol overview → Definition → References → Focused context**
 
 1. **LSP backend** — tool calls are routed through our [Serena fork](https://github.com/Gwihwan-Go/serena) to your project's language servers.
-2. **Smart nudges** — hooks suggest semantic tools during exploration without blocking native tools, then go quiet once SWELSP is used.
+2. **Smart nudges** — a one-time hint suggests semantic tools during exploration without blocking native tools and stops once SWELSP is used; search results keep getting their enclosing definitions.
 3. **Custom scope** — strict project configs (like Pyright's `include = ["src"]`) no longer silently hide directories like `tests/` from the index.
 
 | Tool | What it returns | Main input |
@@ -259,7 +259,7 @@ Three runs per arm traced `memSeries.append*` with `alwaysLoad` enabled:
 <details>
 <summary><b>Will SWELSP stop Claude from using grep or reading files?</b></summary>
 
-No. Every native tool stays available immediately. Hooks only add a short context hint (at most once per session for source reads, Grep, Glob, or code-search Bash) and go silent after any SWELSP call. After Grep or a Bash `rg`/`grep` with line numbers, they also list the definition enclosing each hit, parsed locally in milliseconds. Each addition is announced in one line, e.g. `swelsp automatically added 4 symbol definitions`. Want no hints at all? Start Claude with `SWELSP_CLAUDE_HOOK=off`.
+No. Every native tool stays available immediately. Hooks add a one-time hint (at most once per session for source reads, Grep, Glob, or code-search Bash), and that hint stops after any SWELSP call. Separately, after every Grep or Bash `rg`/`grep` **with line numbers** (`-n`), they list the definition enclosing each hit, parsed locally in milliseconds; this does not stop after SWELSP calls. Each addition is announced in one line, e.g. `swelsp automatically added 4 symbol definitions`. Want no hints at all? Start Claude with `SWELSP_CLAUDE_HOOK=off`.
 </details>
 
 <details>
@@ -310,6 +310,19 @@ Then restart the SWELSP MCP server. Full/custom scope currently covers Pyright a
 <summary><b>Does it overwrite my config files?</b></summary>
 
 No. Configuration is merged, other MCP servers and hooks are kept, and a different existing `swelsp` server is reported as a conflict rather than overwritten. Your Pyright/TypeScript config files are never rewritten. Don't commit the generated absolute paths or `.swelsp-backup` files to your repo.
+</details>
+
+<details>
+<summary><b>How do I upgrade?</b></summary>
+
+Pull the latest SWELSP and re-run the installer for each project; new hooks are only registered when you re-run it:
+
+```bash
+cd swelsp && git pull
+python3 scripts/install_claude_code.py --project /absolute/path/to/project
+```
+
+Then restart Claude Code in the project. Codex users re-run `scripts/install_codex.py` instead and must trust the new `PostToolUse` hook in `/hooks` (see the [Codex guide](docs/CODEX.md#upgrade)).
 </details>
 
 <details>

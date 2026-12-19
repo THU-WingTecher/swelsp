@@ -1,8 +1,8 @@
-"""per-call serena 超时的 env 旋钮。
+"""Environment knob for the per-call Serena timeout.
 
-大 Java 仓的 jdtls 首次建索引实测 1029-1154s(lucene),期间每个语义调用都会
-撞死默认的 90s 上限。默认值必须保持 90s 不变(不影响既有实验),只有显式设置
-SWELSP_SERENA_CALL_TIMEOUT_S 时才抬高。
+On large Java repositories the first jdtls index takes about 20 minutes, and
+every semantic call hits the default 90s limit meanwhile. The default must stay
+90s; it rises only when SWELSP_SERENA_CALL_TIMEOUT_S is set explicitly.
 """
 from swelsp_core import runtime
 
@@ -35,4 +35,4 @@ def test_run_serena_uses_the_knob(monkeypatch):
         runtime._run_serena(["find-def", "X"])
     except Exception:
         pass
-    assert seen["timeout"] == 777, "调用点没带上 env 里的超时"
+    assert seen["timeout"] == 777, "the call site did not pass the timeout from the environment"

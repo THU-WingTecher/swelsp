@@ -1,4 +1,4 @@
-"""inject — only ``inject.repomap`` (the aider repo-map tool used by the MSE/OpenHands aidermap arms) lives here now.
+"""inject — only ``inject.repomap`` (the aider repo-map tool used by the mini-swe-agent and OpenHands repo-map baselines) lives here now.
 
 The 2026-06/07 subagent-injection harness (adapters, compat, run, run_batch, isolation) was removed;
 nothing on the current experiment path imports it.

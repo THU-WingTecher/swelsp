@@ -1,13 +1,12 @@
-"""swelsp 接 OpenHands 的接线。
+"""Wiring of SWELSP into OpenHands.
 
-跑这些测试需要 openhands SDK，它只装在 SWE-QA 那个 venv 里，主 venv 没有——
-所以默认 skip。在 SWE-QA venv 里跑：
+These tests need the OpenHands SDK, which the main environment does not
+include, so they are skipped by default. Run them in an environment that has
+the SDK:
 
-    PYTHONPATH=src \\
-      vendor/swe-pruner/downstream_eval/multi_turn/sweqa/.venv/bin/python -m pytest \\
-      tests/unit/swelsp_core/test_openhands_tools.py
+    PYTHONPATH=src python -m pytest tests/unit/swelsp_core/test_openhands_tools.py
 
-覆盖的是两个已经真实咬过人的坑，两个都是"看起来成功"的静默失败。
+They cover two failure modes that both look like success.
 """
 import sys
 from pathlib import Path
@@ -19,23 +18,23 @@ from swelsp_core.adapters.openhands import tools as tools_mod
 
 
 def test_tool_names_match_the_mcp_side():
-    """名字由 SDK 从类名推导，改类名就会悄悄改掉模型看到的工具名。"""
+    """The SDK derives names from class names; renaming a class silently renames the tool."""
     assert list(tools_mod.SWELSP_TOOL_FACTORIES) == [
         "swelsp_get_code_overview", "swelsp_read_def", "swelsp_find_refs"]
 
 
 def test_observation_fills_content_not_just_output():
-    """content 为空 = Responses API 收不到 function_call_output，下一轮 400。
+    """Empty content means no function_call_output for the Responses API: the next turn fails with 400.
 
-    工具本身返回正常、日志里也能看到调用成功，所以这个坑只能靠断言拦。
+    The tool returns normally and logs show a successful call, so only an assertion catches it.
     """
     obs = tools_mod.SwelspObservation.of("Symbols in x.py", "get_code_overview")
-    assert obs.content, "content 不能为空"
+    assert obs.content, "content must not be empty"
     assert "".join(c.text for c in obs.to_llm_content) == "Symbols in x.py"
 
 
 def test_sdk_discriminator_is_not_passed_through_as_a_tool_arg(monkeypatch):
-    """Action 基类会加 `kind` 字段，透传给 swelsp 就成了未知参数。"""
+    """The Action base class adds a `kind` field; passing it on would be an unknown SWELSP argument."""
     seen = {}
 
     def fake_call(tool, args, repo_hint="", socket_hint=""):
@@ -48,7 +47,7 @@ def test_sdk_discriminator_is_not_passed_through_as_a_tool_arg(monkeypatch):
     tools_mod.ReadDefExecutor()(action)
     assert seen["tool"] == "read_def"
     assert seen["args"] == {"name_path_pattern": "Foo", "relative_path": "a.py"}, \
-        "kind 必须被剔掉，show_all=None 也不该出现"
+        "kind must be dropped, and show_all=None must not appear"
 
 
 def test_descriptions_come_from_the_shared_native_source():
@@ -57,7 +56,7 @@ def test_descriptions_come_from_the_shared_native_source():
     for tool in (t for f in tools_mod.SWELSP_TOOL_FACTORIES.values() for t in f(None)):
         swelsp_name = tool.name.removeprefix("swelsp_")
         assert tool.description == NATIVE_TOOL_DESCRIPTIONS[swelsp_name], \
-            "三个 harness 必须给模型看同一套工具描述，否则三方对比多一个未受控变量"
+            "all harnesses must show the model the same tool descriptions"
 
 
 def test_repo_binding_is_per_thread(tmp_path):
@@ -73,7 +72,7 @@ def test_repo_binding_is_per_thread(tmp_path):
     thread.start()
     thread.join()
     assert tools_mod._current_repo() == str(tmp_path.resolve())
-    assert other["repo"] != str(tmp_path.resolve()), "绑定不能泄漏到别的线程/别的仓库"
+    assert other["repo"] != str(tmp_path.resolve()), "binding must not leak to another thread or repository"
 
 
 def _sweqa_tool_utils():
@@ -84,21 +83,21 @@ def _sweqa_tool_utils():
 
 
 def test_annotated_bash_keeps_the_vanilla_tool_identity():
-    """swelsp 臂的 bash 必须与 vanilla 臂同名同描述——否则对比多一个未声明变量。"""
+    """The annotated bash must keep the baseline tool name and description."""
     tool_utils = _sweqa_tool_utils()
     ours = tools_mod.annotated_bash(None)[0]
     theirs = tool_utils.origin_bash(None)[0]
     assert (ours.name, ours.description, ours.action_type) == \
            (theirs.name, theirs.description, theirs.action_type)
-    assert type(ours.executor) is not type(theirs.executor), "执行器应已被包一层"
+    assert type(ours.executor) is not type(theirs.executor), "executor should be wrapped"
 
 
 def test_annotation_lands_where_the_model_actually_looks(tmp_path, monkeypatch):
-    """注解必须落到 original_output。
+    """Annotations must land in original_output.
 
-    swe-pruner 的 BashObservation.to_llm_content 在非 prune 路径下渲染的是
-    `original_output`,不是 `output`,更不是基类的 `content`。只改 output 的话
-    注解只存在于日志里,一个字也到不了模型——工具看起来完全正常。
+    swe-pruner's BashObservation.to_llm_content renders `original_output` on
+    the non-prune path, not `output` or the base-class `content`. Changing only
+    output would keep the annotations in logs, never reaching the model.
     """
     tool_utils = _sweqa_tool_utils()
     (tmp_path / "mod.py").write_text(
@@ -108,7 +107,7 @@ def test_annotation_lands_where_the_model_actually_looks(tmp_path, monkeypatch):
     action = tool_utils.OriginBashAction(command='grep -rn "return a / b" .')
     obs = tools_mod.annotated_bash(None)[0].executor(action)
     seen = "".join(c.text for c in obs.to_llm_content)
-    assert "::Calc/divide" in seen, "模型看到的内容里必须有符号归属"
+    assert "::Calc/divide" in seen, "the model-visible content must include the enclosing symbol"
 
 
 def test_grep_hook_switch_off_matches_vanilla_byte_for_byte(tmp_path, monkeypatch):

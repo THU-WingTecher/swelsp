@@ -1,9 +1,9 @@
-"""socket/仓库绑定必须跨线程有效(SWE-QA socket 缺失问题)。
+"""Socket and repository binding must survive a thread switch.
 
-失效形态:绑定放在 thread-local,而 SDK 在**执行器线程**里调工具 —— 建对话的
-线程里设的值在那边是空的。实测 v4-flash 72 次语义调用 64 次拿不到
-SERENA_SOCKET、v4-pro 56/58 次失败,而工具照样返回"结果"(退化成无 LSP 路径),
-一处报错都没有。所以这里专门从**另一个线程**调执行器。
+Failure mode: the binding lived in a thread-local, while the SDK calls tools on
+an **executor thread**, where the value set by the conversation thread is
+empty. Calls then lost SERENA_SOCKET and silently fell back to the non-LSP
+path. These tests therefore call the executor from **another thread**.
 """
 import socket
 import sys
@@ -34,7 +34,7 @@ def repo(tmp_path):
 
 
 def _captured_env(monkeypatch, tool, action):
-    """在另一个线程里调执行器,把 run_tool 看到的 env 抓出来。"""
+    """Call the executor on another thread and capture the env that run_tool sees."""
     seen = {}
 
     class _Result:
@@ -66,12 +66,12 @@ def test_socket_survives_a_different_executor_thread(repo, monkeypatch):
         try:
             bridge.bind(socket_path)
             tools_mod.register_repo_socket(repo, socket_path)
-            # 建工具在主线程(模拟建对话),调用在别的线程(模拟 SDK 执行器)
+            # Create tools on the main thread (conversation), call on another (SDK executor)
             tool = tools_mod.SwelspReadDefTool.create(_FakeConvState(repo))[0]
             action = tools_mod.ReadDefAction(name_path_pattern="f", relative_path="mod.py")
             seen, obs = _captured_env(monkeypatch, tool, action)
-            assert seen['socket'] == socket_path, "跨线程后 socket 丢了"
-            assert seen['cwd'] == str(repo.resolve()), "跨线程后仓库路径丢了"
+            assert seen['socket'] == socket_path, "socket lost across threads"
+            assert seen['cwd'] == str(repo.resolve()), "repository path lost across threads"
             assert obs.output == "ok"
         finally:
             bridge.close()
@@ -89,14 +89,14 @@ def test_missing_socket_path_returns_before_running_tool(repo, monkeypatch):
 
 
 def test_old_shape_really_did_lose_the_socket(repo, monkeypatch):
-    """反向断言:旧形态(执行器不带绑定,只靠 thread-local)跨线程确实会丢。
+    """Counter-check: the old shape (thread-local only, no executor binding) does lose it.
 
-    没有这条,上面那个"跨线程还在"的测试就无法证明它拦得住什么。
+    Without this, the cross-thread test above would not prove anything.
     """
-    monkeypatch.setattr(tools_mod, "_repo_sockets", {})   # 关掉按仓库回查这级兜底
+    monkeypatch.setattr(tools_mod, "_repo_sockets", {})   # disable the per-repository fallback
     monkeypatch.delenv("SERENA_SOCKET", raising=False)
     tools_mod.bind_repo(repo, "/tmp/only-in-this-thread.sock")
-    assert tools_mod.resolve_binding()[1] == "/tmp/only-in-this-thread.sock"  # 本线程有
+    assert tools_mod.resolve_binding()[1] == "/tmp/only-in-this-thread.sock"  # present on this thread
 
     box = {}
 
@@ -105,9 +105,9 @@ def test_old_shape_really_did_lose_the_socket(repo, monkeypatch):
 
     t = threading.Thread(target=worker)
     t.start(); t.join()
-    assert box['socket'] == "", "thread-local 在别的线程本该是空的,否则这个测试没有意义"
+    assert box['socket'] == "", "thread-local should be empty on another thread, or this test is meaningless"
 
-    # 而挂在执行器实例上的绑定,换线程也不丢
+    # while the binding on the executor instance survives the thread switch
     tools_mod.register_repo_socket(repo, "/tmp/sock-bound.sock")
     tool = tools_mod.SwelspFindRefsTool.create(_FakeConvState(repo))[0]
     assert tool.executor.socket == "/tmp/sock-bound.sock"
@@ -115,7 +115,7 @@ def test_old_shape_really_did_lose_the_socket(repo, monkeypatch):
 
 
 def test_missing_socket_is_counted_not_silent(tmp_path, monkeypatch, capsys):
-    """没有 socket 时必须喊出来:静默退化过一次,代价是两批实验的数据不可信。"""
+    """A missing socket must be reported loudly instead of degrading silently."""
     monkeypatch.delenv("SERENA_SOCKET", raising=False)
     monkeypatch.setattr(tools_mod, "_repo_sockets", {})
     monkeypatch.setattr(tools_mod._binding, "repo", "", raising=False)
@@ -124,11 +124,11 @@ def test_missing_socket_is_counted_not_silent(tmp_path, monkeypatch, capsys):
     repo, socket = tools_mod.resolve_binding(str(tmp_path))
     assert socket == ""
     assert tools_mod.socketless_calls == before + 1
-    assert "没有 socket" in capsys.readouterr().out
+    assert "has no socket" in capsys.readouterr().out
 
 
 def test_two_repos_do_not_bleed_across_conversations(tmp_path):
-    """线程池会复用线程:A 仓库的绑定不能跟到 B 仓库的题上。"""
+    """Thread pools reuse threads: repository A's binding must not follow into repository B."""
     a, b = tmp_path / "a", tmp_path / "b"
     for d in (a, b):
         d.mkdir()

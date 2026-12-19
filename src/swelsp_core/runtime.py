@@ -437,9 +437,9 @@ def _outline_directory_fallback(relative_path: str) -> ToolResult | None:
     return ToolResult(stdout="\n".join(lines) + "\n")
 
 
-# 大 Java 仓(lucene)的 jdtls 首次建索引实测要 1029-1154s,期间每个语义调用都会
-# 撞死这个上限。默认仍是 90s(不改既有行为),跑 Java 大仓时用
-# SWELSP_SERENA_CALL_TIMEOUT_S 抬高。
+# On a large Java repository (e.g. Lucene), the first jdtls index takes about
+# 20 minutes, and every semantic call hits this limit meanwhile. The default
+# stays at 90s; raise SWELSP_SERENA_CALL_TIMEOUT_S for large Java repositories.
 def _call_timeout_default() -> int:
     try:
         return max(1, int(os.environ.get("SWELSP_SERENA_CALL_TIMEOUT_S", "90")))
