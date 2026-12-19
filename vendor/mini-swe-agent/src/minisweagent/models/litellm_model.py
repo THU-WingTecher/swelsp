@@ -80,7 +80,7 @@ def _merge_responses_choices(response):
     """Responses output items are one turn, not alternative completions.
 
     LiteLLM can split commentary and function calls into separate choices.
-    MSE consumes one assistant message, so retain both in choice zero.
+    mini-swe-agent consumes one assistant message, so retain both in choice zero.
     Usage is response-level and must not be summed across these choices.
     """
     if len(response.choices) < 2:

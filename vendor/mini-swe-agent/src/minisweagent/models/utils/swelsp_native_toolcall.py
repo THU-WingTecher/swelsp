@@ -272,9 +272,8 @@ def _build_swelsp_command(tool_name: str, args: dict) -> str:
     payload = json.dumps(args, ensure_ascii=False, separators=(",", ":"))
     # Circuit breaker: a cold language server (jdtls/gopls on big
     # repos) can outlast the docker-exec budget, which used to kill the
-    # WHOLE observation with a raw exception (29x GCO docker_timeouts in
-    # combined M300). Cap the tool itself below that budget and return a
-    # degraded, actionable message on expiry instead.
+    # WHOLE observation with a raw exception. Cap the tool itself below
+    # that budget and return a degraded, actionable message on expiry instead.
     tool_timeout = os.getenv("MSWEA_SWELSP_TOOL_TIMEOUT", "100")
     import math
     if not math.isfinite(float(tool_timeout)) or float(tool_timeout) <= 25:
