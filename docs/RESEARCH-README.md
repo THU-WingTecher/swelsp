@@ -105,6 +105,6 @@ If SWELSP helps your research, please cite our paper:
   author    = {Go, Gwihwan and Wang, Yujue and Zhou, Chijin and Zhang, Quan and Chen, Zhenpeng and Jiang, Yu},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2027},
-  url       = {https://github.com/THU-WingTecher/swelsp}
+  url       = {https://arxiv.org/pdf/2612.29124}
 }
 ```
