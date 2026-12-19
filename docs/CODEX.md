@@ -42,7 +42,7 @@ Expected tools:
 
 Codex can defer MCP schemas. It should discover SWELSP with **tool search**, then call the registered tools; this integration does not promise upfront schema loading. MCP startup exposes the tools; the language server starts on first use. A successful MCP connection alone does not prove language-server queries work.
 
-`SessionStart` adds brief tool guidance. `PreToolUse` adds at most one reminder before a source-search/read shell command, and goes quiet after an attempted SWELSP navigation call, even if that call fails. `PostToolUse` lists the function or class enclosing each `rg`/`grep` hit (parsed locally; no language server). Each hook also shows you one line, such as `swelsp automatically added 4 symbol definitions`; Codex renders it as `warning:`. Hooks return context only: no allow/deny decisions, approval gates, or tool blocking. Hook failures return empty context. Resume retains the session's reminder state.
+`SessionStart` adds brief tool guidance. `PreToolUse` adds at most one reminder before a source-search/read shell command, and goes quiet after an attempted SWELSP navigation call, even if that call fails. `PostToolUse` lists the function or class enclosing each `rg`/`grep` hit (parsed locally; no language server). Each hook's context starts with one line saying what SWELSP did, such as `swelsp automatically added 4 symbol definitions`; Codex shows it as `hook context:`. Hooks return context only: no allow/deny decisions, approval gates, or tool blocking. Hook failures return empty context. Resume retains the session's reminder state.
 
 ## Files and maintenance
 

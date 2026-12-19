@@ -59,7 +59,9 @@ def handle(data: dict) -> dict:
         return {}
     if not context:
         return {}
-    return {'systemMessage': notice, 'hookSpecificOutput': {'hookEventName': hook, 'additionalContext': context}}
+    # Codex 0.142.5 renders systemMessage as "warning: ..." but always shows the
+    # context as "hook context: ...", so the notice leads the context instead.
+    return {'hookSpecificOutput': {'hookEventName': hook, 'additionalContext': f'{notice}\n{context}'}}
 
 
 def main() -> int:

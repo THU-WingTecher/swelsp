@@ -125,18 +125,24 @@ def test_claude_swelsp_calls_still_silence_reminders(project):
 
 def test_codex_post_tool_use_bash(project):
     result = codex(post(project, 'Bash', {'command': 'rg -n dispatch pkg'}, RG))
-    assert result['systemMessage'] == 'swelsp automatically added 3 symbol definitions'
+    # Codex shows systemMessage as "warning:", so the notice leads the shown context.
+    assert set(result) == {'hookSpecificOutput'}
     assert set(result['hookSpecificOutput']) == {'hookEventName', 'additionalContext'}
+    context = result['hookSpecificOutput']['additionalContext'].splitlines()
+    assert context[0] == 'swelsp automatically added 3 symbol definitions'
+    assert context[2] == 'pkg/core.py:2-3 Router/handle <- 3'
     assert codex(post(project, 'Bash', {'command': 'rg -n nothing pkg'}, '')) == {}
     assert codex(post(project, 'Bash', {'command': 'rg -n dispatch pkg'}, {'unexpected': 1})) == {}
 
 
 def test_codex_notices_and_switch(project, monkeypatch):
     start = codex({'hook_event_name': 'SessionStart', 'source': 'startup', 'cwd': str(project), 'session_id': 's'})
-    assert start['systemMessage'] == 'swelsp ready · 3 tools: get_code_overview, read_def, find_refs'
+    first_line = lambda result: result['hookSpecificOutput']['additionalContext'].splitlines()[0]
+    assert 'systemMessage' not in start
+    assert first_line(start) == 'swelsp ready · 3 tools: get_code_overview, read_def, find_refs'
     pre = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'tool_input': {'command': 'rg dispatch pkg'},
            'cwd': str(project), 'session_id': 's'}
-    assert codex(pre)['systemMessage'] == 'swelsp suggested find_refs("dispatch") to the agent'
+    assert first_line(codex(pre)) == 'swelsp suggested find_refs("dispatch") to the agent'
     monkeypatch.setenv('SWELSP_CODEX_HOOK', 'off')
     assert codex(post(project, 'Bash', {'command': 'rg -n dispatch pkg'}, RG)) == {}
     monkeypatch.setenv('SWELSP_CLAUDE_HOOK', 'off')
