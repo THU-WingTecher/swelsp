@@ -1,4 +1,4 @@
-"""Codex 0.142.5 lifecycle hooks; annotation-only navigation guidance."""
+"""Codex lifecycle hooks; annotation-only navigation guidance."""
 from __future__ import annotations
 
 import json

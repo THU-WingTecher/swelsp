@@ -31,6 +31,7 @@ def test_preserves_config_claude_and_reinstall(tmp_path, monkeypatch):
     assert cfg['mcp_servers']['other']['command'] == 'keep'
     assert cfg['mcp_servers']['swelsp']['enabled_tools'] == list(TOOLS)
     assert cfg['mcp_servers']['swelsp']['args'][-1] == str(tmp_path)
+    assert cfg['mcp_servers']['swelsp']['env_vars'] == ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy']
     hooks = json.loads(first[1])['hooks']
     assert hooks['SessionStart'][0] == user_hook
     assert "'/an env/bin/python'" in hooks['SessionStart'][1]['hooks'][0]['command']
@@ -124,10 +125,7 @@ def test_disabled_hook_and_malformed_stdin(tmp_path, monkeypatch):
     assert json.loads(p.stdout) == {}
 
 
-def test_one_step_rejects_wrong_codex_before_creating_environment(tmp_path):
-    binary = tmp_path / 'codex'
-    binary.write_text('#!/bin/sh\necho codex-cli 0.177.3\n')
-    binary.chmod(0o700)
+def test_one_step_rejects_missing_codex_before_creating_environment(tmp_path):
     target = tmp_path / 'new-venv'
     script = Path(__file__).resolve().parents[2] / 'scripts/install_codex.py'
     result = subprocess.run(
@@ -135,7 +133,7 @@ def test_one_step_rejects_wrong_codex_before_creating_environment(tmp_path):
         env={**os.environ, 'PATH': str(tmp_path)}, capture_output=True, text=True,
     )
     assert result.returncode == 2
-    assert 'Expected codex-cli 0.142.5' in result.stderr
+    assert 'Install Codex CLI' in result.stderr
     assert not target.exists()
 
 
@@ -154,7 +152,6 @@ def test_installer_reuses_shared_pin_and_upgrades_old_serena(tmp_path, monkeypat
     (venv / 'pyvenv.cfg').touch()
     monkeypatch.setattr(sys, 'argv', ['install_codex.py', '--project', str(tmp_path), '--venv', str(venv)])
     monkeypatch.setattr(installer.shutil, 'which', lambda _: '/codex')
-    monkeypatch.setattr(subprocess, 'check_output', lambda *a, **k: 'codex-cli 0.142.5\n')
     monkeypatch.setattr(installer, 'installed_serena_commit', lambda *a: 'old-commit' if outdated else shared.SERENA_COMMIT)
     calls = []
     monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: calls.append(cmd))

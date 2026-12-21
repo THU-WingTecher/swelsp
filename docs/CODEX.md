@@ -1,24 +1,22 @@
 # Codex CLI setup
 
-SWELSP adds three semantic navigation tools and context-only hooks to **Codex CLI 0.142.5**. This integration uses Codex's native project MCP and lifecycle hooks; it does not require a plugin or change the Claude Code integration.
+SWELSP adds three semantic navigation tools and context-only hooks to **Codex CLI**. This integration uses Codex's native project MCP and lifecycle hooks; it does not require a plugin or change the Claude Code integration.
 
 ## Install
 
 Requirements: Linux, Python 3.12+, Git, Node.js/npm, internet access, and a logged-in Codex CLI. Language servers may download dependencies on first use. The Python path is tested on Linux; other languages retain their existing server requirements.
 
 ```bash
-npm install --prefix "$HOME/.local/share/swelsp/codex-cli" @openai/codex@0.142.5
-export PATH="$HOME/.local/share/swelsp/codex-cli/node_modules/.bin:$PATH"
-codex --version  # codex-cli 0.142.5
+npm install -g @openai/codex
 codex login
 git clone https://github.com/THU-WingTecher/swelsp.git
 cd swelsp
 python3 scripts/install_codex.py --project /absolute/path/to/your/project
 ```
 
-This installs a separate CLI and selects it only in the current shell; your global Codex installation is unchanged. In a new shell, repeat the PATH export above before installing or launching this integration. Avoid `npm install -g @openai/codex@0.142.5`: it would replace (and potentially downgrade) your global Codex. Newer CLI versions are not yet covered by this adapter's validation.
+If Codex is already installed and logged in, skip the first two commands.
 
-The installer checks the exact CLI version, creates `~/.local/share/swelsp/codex-venv`, installs SWELSP and its pinned Serena dependency, and asks which files to index. For noninteractive setup, append `--mode project`, `--mode full`, or `--mode custom --include src --include tests`. Use `--venv /absolute/path` for a separate environment.
+The installer checks that `codex` is on PATH, creates `~/.local/share/swelsp/codex-venv`, installs SWELSP and its pinned Serena dependency, and asks which files to index. For noninteractive setup, append `--mode project`, `--mode full`, or `--mode custom --include src --include tests`. Use `--venv /absolute/path` for a separate environment.
 
 Start a **new Codex session in your target project**. Trust the project when prompted, then review and approve the three SWELSP hook commands. Project trust and hook trust are separate: approving the project alone does not enable untrusted hook commands. Use `/hooks` to review hook status and `/mcp` to inspect `swelsp`. Restart after installation or changing scope.
 
@@ -43,6 +41,16 @@ Expected tools:
 Codex can defer MCP schemas. It should discover SWELSP with **tool search**, then call the registered tools; this integration does not promise upfront schema loading. MCP startup exposes the tools; the language server starts on first use. A successful MCP connection alone does not prove language-server queries work.
 
 `SessionStart` adds brief tool guidance. `PreToolUse` adds at most one reminder before a source-search/read shell command, and goes quiet after an attempted SWELSP navigation call, even if that call fails. `PostToolUse` lists the function or class enclosing each `rg`/`grep` hit (parsed locally; no language server). This needs line numbers in the output: use `rg -n` or `grep -n`; a search without them adds nothing. Unlike the reminder, it runs after every such search. Each hook's context starts with one line saying what SWELSP did, such as `swelsp automatically added 4 symbol definitions`; Codex shows it as `hook context:`. Hooks return context only: no allow/deny decisions, approval gates, or tool blocking. Hook failures return empty context. Resume retains the session's reminder state.
+
+## Proxies
+
+Codex starts MCP servers with a minimal environment, so proxy variables from your shell do not reach SWELSP by default. The installer forwards them explicitly in the managed `.codex/config.toml` block:
+
+```toml
+env_vars = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy"]
+```
+
+Only variables set when you launch Codex are passed on. Behind a proxy, export them before starting Codex so language servers can download their dependencies on first use. Projects installed before this change need `scripts/install_codex.py` re-run to pick it up.
 
 ## Upgrade
 
@@ -72,6 +80,6 @@ To omit hook annotations, launch with `SWELSP_CODEX_HOOK=off codex`; MCP remains
 - **No MCP server:** check project trust, `/mcp`, the absolute interpreter path, and `.codex/config.toml`. Restart Codex. `codex mcp list` is a configuration check, not a semantic probe.
 - **No hook guidance:** check `/hooks` for disabled/untrusted commands, project or global `features.hooks = false`, and `SWELSP_CODEX_HOOK=off`. Review newly changed commands explicitly.
 - **First query slow or failed:** allow the language server to initialize; check dependency downloads, scope, and the tool's error. Do not interpret infrastructure failures as “no references.” See the [research troubleshooting guide](RESEARCH-README.md).
-- **Installer refuses your version:** use exactly `@openai/codex@0.142.5`. Compatibility with other versions is not asserted by this adapter.
+- **Language server downloads fail behind a proxy:** export the proxy variables before launching Codex, and re-run the installer if the project was set up before proxy forwarding was added. See [Proxies](#proxies).
 
-The versioned integration contracts are in the official [Codex 0.142.5 source](https://github.com/openai/codex/tree/rust-v0.142.5/codex-rs), including its [hook schemas](https://github.com/openai/codex/tree/rust-v0.142.5/codex-rs/hooks/schema/generated) and [MCP configuration types](https://github.com/openai/codex/blob/rust-v0.142.5/codex-rs/config/src/mcp_types.rs).
+The integration contracts are in the official [Codex source](https://github.com/openai/codex/tree/main/codex-rs), including its [hook schemas](https://github.com/openai/codex/tree/main/codex-rs/hooks/schema/generated) and [MCP configuration types](https://github.com/openai/codex/blob/main/codex-rs/config/src/mcp_types.rs).

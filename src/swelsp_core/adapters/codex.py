@@ -13,6 +13,8 @@ from ..codex_hook import TOOLS
 
 BEGIN, END = '# swelsp:begin', '# swelsp:end'
 HOOK_MODULE = 'swelsp_core.codex_hook'
+# Codex starts MCP servers with a minimal environment; forward proxy settings.
+PROXY_VARS = ('HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy')
 
 
 def _own_hook(handler: dict) -> bool:
@@ -51,7 +53,7 @@ def install(project: Path) -> None:
         f'args = {q(["-m", "swelsp_core.cli", "mcp", "--project", str(project)])}',
         'startup_timeout_sec = 30', 'tool_timeout_sec = 300',
         f'enabled_tools = {q(list(TOOLS))}',
-        'env = { PYTHONNOUSERSITE = "1" }', END,
+        'env = { PYTHONNOUSERSITE = "1" }', f'env_vars = {q(list(PROXY_VARS))}', END,
     ])
     config = (config[:start] + block + config[finish:]) if start is not None else config + ('\n' if config else '') + block + '\n'
     tomllib.loads(config)
@@ -105,6 +107,6 @@ def install(project: Path) -> None:
             else:
                 write(path, original[path])
         raise
-    print(f'SWELSP configured for Codex in {project}. Start Codex 0.142.5 here, trust this project, '
+    print(f'SWELSP configured for Codex in {project}. Start Codex here, trust this project, '
           'review/approve the SWELSP hooks, then check /mcp and /hooks. Restart after installation. '
           'User-global config, model and sandbox permissions were not changed.')
